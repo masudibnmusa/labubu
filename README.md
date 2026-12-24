@@ -5,7 +5,15 @@
 </p>
 
 <p align="center">
-  <strong>An open-source Linux desktop kitten who tracks coding limits and PC usage.</strong><br>
+  <strong>An open-source Linux desktop kitten who tracks coding limits and PC usage.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb"><img src="docs/download-deb.svg" width="326" alt="Download Labubu for Linux (.deb)"></a><br>
+  <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.0.0">v1.0.0 · Release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/SHA256SUMS">SHA-256 checksum</a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#usage-limits">Usage limits</a> ·
   <a href="#pc-usage">PC usage</a> ·
@@ -27,7 +35,37 @@ Drag Labubu to a spot on your desktop and she’ll walk back and forth at that h
 
 ## Quick start
 
-Labubu runs on Linux with Python 3, GTK 3, PyGObject, Pycairo and an X11 or XWayland session. On Ubuntu or Zorin OS, install the desktop dependencies and try her out.
+### Install the .deb package
+
+For Debian, Ubuntu, Zorin OS and compatible Linux desktops. Labubu needs X11 or a Wayland session with XWayland enabled.
+
+1. [Download Labubu 1.0.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb).
+2. Open a terminal in the folder where you saved the file and run the command below. APT will install the required dependencies.
+
+   ```sh
+   sudo apt install ./labubu_1.0.0-1_all.deb
+   ```
+
+3. Open **Labubu** from the applications menu or run `/usr/bin/labubu`. Click the kitten to see your usage.
+
+> If you previously installed Labubu from source, your per-user launcher may still open that copy. Run `/usr/bin/labubu` to launch the packaged version.
+
+<details>
+<summary><strong>Verify the download or uninstall Labubu</strong></summary>
+
+Save [SHA256SUMS](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/SHA256SUMS) beside the installer. From that folder, run the following command and check that it prints `OK` before installing.
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+To uninstall, right-click Labubu to close her, then run `sudo apt remove labubu`. If you enabled the Claude Code status line, remove the Labubu entry from your settings too.
+
+</details>
+
+### Run from source
+
+If you prefer to edit the code, install the desktop dependencies and clone the repository.
 
 ```sh
 sudo apt install git python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0
@@ -56,7 +94,9 @@ Labubu reads recent session logs in `$CODEX_HOME/sessions`, which defaults to `~
 
 ### Claude Code
 
-To enable Claude Code reporting, install with the optional status line integration.
+**Installed the .deb?** Follow the instructions in `/usr/share/doc/labubu/README.Debian` to set up the optional `/usr/bin/labubu --claude` status line.
+
+**Running from source?** Run the installer from your project folder with the optional status line integration.
 
 ```sh
 /usr/bin/python3 install.py --claude
@@ -64,7 +104,7 @@ To enable Claude Code reporting, install with the optional status line integrati
 
 Start a new interactive Claude Code session and send a prompt. When Claude reports limits, the status line saves the percentages and reset times to `~/.cache/labubu-claude.json`.
 
-The installer backs up an existing `~/.claude/settings.json` as `settings.before-labubu.json` before editing it. If you already use a different status line, the installer stops and leaves it unchanged.
+The source installer backs up an existing `~/.claude/settings.json` as `settings.before-labubu.json` before editing it. If you already use a different status line, the installer stops and leaves it unchanged.
 
 ## PC usage
 
