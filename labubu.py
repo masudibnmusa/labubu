@@ -1,0 +1,439 @@
+#!/usr/bin/python3
+import random, json, os, sys, time, tempfile, math
+from pathlib import Path
+from datetime import datetime
+
+home = Path.home()
+cache = home/'.cache/labubu-claude.json'
+
+def remaining(pair):
+    used, reset = pair
+    if isinstance(used,(int,float)) and 0 <= used <= 100 and isinstance(reset,(int,float)) and reset > time.time():
+        return f'{100-used:.0f}%'
+    return '—'
+
+def claude(data):
+    limits = data.get('rate_limits') or {}
+    pairs = []
+    for key in ('five_hour','seven_day'):
+        window = limits.get(key) or {}
+        pairs.append([window.get('used_percentage'),window.get('resets_at')])
+    if limits:
+        cache.parent.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as f:
+            json.dump(pairs,f)
+        os.replace(f.name,cache)
+    print('Labubu  ·  5h '+remaining(pairs[0])+' left  ·  7d '+remaining(pairs[1])+' left')
+
+empty = [[None,None],[None,None]]
+def codex():
+    root = Path(os.getenv('CODEX_HOME',home/'.codex'))/'sessions'
+    files = sorted(root.glob('*/*/*/*.jsonl'),key=lambda p:p.stat().st_mtime,reverse=True)
+    # shortcut: inspect recent tails only, widen if long tool outputs hide the latest report
+    for path in files[:6]:
+        with path.open('rb') as f:
+            f.seek(max(0,path.stat().st_size-524288))
+            for line in reversed(f.read().splitlines()):
+                if b'"rate_limits"' not in line: continue
+                try:
+                    event = json.loads(line)
+                except (ValueError,UnicodeError): continue
+                payload = event.get('payload')
+                if not isinstance(payload,dict) or payload.get('type')!='token_count': continue
+                limits = payload.get('rate_limits') or {}
+                if limits.get('limit_id','codex')!='codex' or not limits.get('primary'): continue
+                windows = {w.get('window_minutes'): [w.get('used_percent'),w.get('resets_at')] for w in (limits.get('primary'),limits.get('secondary')) if w}
+                return [windows.get(n,[None,None]) for n in (300,10080)]
+    return empty
+
+if __name__=='__main__' and '--claude' in sys.argv:
+    claude(json.load(sys.stdin))
+    sys.exit()
+
+os.environ['GDK_BACKEND']='x11'
+import gi, cairo
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk,Gdk,GLib
+rows = [empty,empty]
+def refresh():
+    try: rows[0]=codex()
+    except OSError: rows[0]=empty
+    try: rows[1]=json.loads(cache.read_text())
+    except (OSError,ValueError): rows[1]=empty
+    return True
+
+from gi.repository import GdkPixbuf
+def sprites(name,rows,cutoff):
+    sheet=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(Path(__file__).with_name(name)),720,180*rows,False)
+    pixels=bytearray(sheet.get_pixels())
+    for i in range(3,len(pixels),4):
+        alpha=pixels[i]
+        if alpha<cutoff: pixels[i-3:i+1]=bytes(4)
+        elif name=='walk.png': pixels[i]=min(255,(alpha-cutoff)*10)
+    sheet=GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(pixels)),GdkPixbuf.Colorspace.RGB,True,8,720,180*rows,720*4)
+    return [sheet.new_subpixbuf(i%4*180,i//4*180,180,180) for i in range(4*rows)]
+
+frames=sprites('kitten.png',2,40)[:4]+sprites('walk.png',3,220)
+FPS=60
+# Each 200 x 208 cell is one frame, ordered by clip in the motion sheet.
+sheet=GdkPixbuf.Pixbuf.new_from_file(str(Path(__file__).with_name('motion.png')))
+motion=[sheet.new_subpixbuf(i%16*200,i//16*208,200,208) for i in range(261)]
+turn_steps=range(45)
+sit_down=(tuple(range(45,82)),tuple(range(82,119)))
+curl_up=tuple(range(119,192))
+wake_up=range(192,254)
+
+
+def paw(phase, stride, stance):
+    # Counter the body's travel during contact. Lift and recover only in swing.
+    swing=max(0,(phase-stance)/(1-stance))
+    travel=stride*(phase-stance/2-swing*swing*(3-2*swing))
+    return travel,math.sin(math.pi*swing)**2
+
+def walk(c,distance,stride):
+    cycle=distance/stride
+    phase=cycle%1
+    beat=math.tau*phase
+    # Load each shoulder after contact. The pelvis follows the hind footfalls.
+    load=2*beat-.85
+    shoulder=2.1*math.cos(load)
+    pelvis=1.8*math.cos(load+.88*math.pi)
+    pitch=math.atan2(pelvis-shoulder,56)
+    sway=1.6*math.sin(beat-.4)
+
+    def torso():
+        c.translate(79+sway,108+shoulder)
+        c.rotate(pitch)
+        c.translate(-79,-108)
+
+    zoom=abs(c.get_matrix().xx)
+    def leg(hind,far):
+        offset=(.5 if far else 0)+(.22 if hind else 0)
+        shift,lift=paw((phase+offset)%1,stride,.61)
+        shift=(round(distance*zoom)-round((distance-shift)*zoom))/zoom
+        hip=135 if hind else 79
+        root=115+pelvis if hind else 114+shoulder
+        x=hip+shift-(0 if hind else 5)
+        # Move the upper leg with the body, leaving the planted paw in world space.
+        hip+=sway+(.9 if hind else 2.1)*math.sin(beat+offset*math.tau)
+        y=165-4*far-lift*14
+        # The rear hock folds toward the tail, the front wrist folds under the chest.
+        joint=hip+.47*shift+(9 if hind else 2)+lift*(3 if hind else 8)
+        knee=hip+.24*shift+(-12 if hind else 3)-lift*5
+        h=y-16
+        shade=cairo.LinearGradient(0,root-9,0,y+6)
+        colors=('aa607d','c57d99','eab7c8') if far else ('f493ad','f7a4bd','fff2f4')
+        for stop,color in zip((0,.55,1),colors):
+            shade.add_color_stop_rgb(stop,*(v/255 for v in bytes.fromhex(color)))
+        c.save()
+        c.move_to(hip-16,root)
+        if hind:
+            c.curve_to(hip-12,root-23,hip+14,root-24,hip+16,root)
+        else:
+            c.curve_to(hip-10,root-10,hip+7,root-18,hip+15,root-4)
+        c.curve_to(joint+10,h-6,x+11,y-7,x+8,y)
+        c.curve_to(x+6,y+8,x+1,y+8,x-7,y+7)
+        c.curve_to(x-16,y+7,x-19,y-2,x-7,y-5)
+        c.curve_to(joint-10,h-6,knee-15,root+17,hip-16,root)
+        c.close_path()
+        outline=c.copy_path()
+        c.set_source(shade); c.fill_preserve()
+        c.save(); c.clip()
+        c.set_line_width(5)
+        c.set_source_rgba(1,.94,.95,.34 if not far else .13)
+        if not hind:
+            c.move_to(joint-23,h-6); c.rel_curve_to(10,-5,27,-6,44,1); c.stroke()
+        c.set_source_rgba(.71,.28,.46,.18)
+        c.set_line_width(8)
+        c.move_to(hip+13,root-3); c.curve_to(joint+10,h-6,x+11,y-7,x+8,y); c.stroke()
+        c.restore()
+        c.append_path(outline)
+        edge=cairo.LinearGradient(0,root-1,0,root+14)
+        edge.add_color_stop_rgba(0,.32,.14,.23,0)
+        edge.add_color_stop_rgba(1,.32,.14,.23,.9)
+        c.set_source(edge); c.set_line_width(.9); c.stroke()
+        c.restore()
+        for toe in (-10,-6):
+            c.move_to(x+toe,y+6)
+            c.rel_curve_to(-2,-2,-1,-5,1,-6)
+        c.set_line_width(.65); c.set_source_rgba(.52,.25,.36,.65); c.stroke()
+    leg(True,True); leg(False,True)
+    c.save()
+    torso()
+    # Swing the plume around the base, with a slower rhythm than the feet.
+    c.save()
+    c.translate(152,99); c.rotate(.09*math.sin(beat-.95)-.6*pitch); c.translate(-152,-99)
+    c.rectangle(128,20,62,78); c.clip()
+    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    c.restore()
+    c.move_to(58,96); c.line_to(128,84); c.line_to(128,94)
+    c.line_to(169,94); c.line_to(169,101)
+    c.line_to(150,111); c.curve_to(143,141,87,146,63,126)
+    c.line_to(54,111); c.close_path(); c.clip()
+    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    c.restore()
+    leg(True,False); leg(False,False)
+    # Blend the original fur over the moving shoulders and haunches.
+    c.save(); torso()
+    c.move_to(54,99); c.line_to(150,92); c.line_to(148,128)
+    c.line_to(66,128); c.line_to(54,111); c.close_path(); c.clip()
+    mask=cairo.LinearGradient(0,108,0,128)
+    mask.add_color_stop_rgba(0,0,0,0,1)
+    mask.add_color_stop_rgba(1,0,0,0,0)
+    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.mask(mask)
+    c.restore()
+
+    # The neck absorbs the shoulder roll so her gaze stays relatively level.
+    c.save()
+    c.translate(79+.75*sway,99+.44*shoulder)
+    c.rotate(.023*math.sin(load-.55))
+    c.translate(-79,-99)
+    c.move_to(10,15); c.line_to(104,15); c.line_to(104,91)
+    c.curve_to(94,99,76,113,55,108)
+    c.line_to(10,104); c.close_path(); c.clip()
+    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    c.restore()
+
+def progress(f):
+    # Accelerate and brake over the first and last 12% of each walk.
+    ramp=.12
+    if f<ramp: return f*f/(2*ramp*(1-ramp))
+    if f>1-ramp: return 1-progress(1-f)
+    return (f-ramp/2)/(1-ramp)
+
+def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,stride=96):
+    c.set_operator(cairo.OPERATOR_CLEAR)
+    c.paint()
+    c.set_operator(cairo.OPERATOR_OVER)
+    def ink(s): c.set_source_rgb(*(v/255 for v in bytes.fromhex(s)))
+    def box(x,y,w,h,r,color):
+        for i,(a,b) in enumerate(((x+w-r,y+r),(x+w-r,y+h-r),(x+r,y+h-r),(x+r,y+r))):
+            c.arc(a,b,r,(i-1)*math.pi/2,i*math.pi/2)
+        ink(color); c.fill()
+    def label(x,y,s,color,size):
+        ink(color); c.select_font_face('DejaVu Sans',0,1); c.set_font_size(size)
+        c.move_to(x-c.text_extents(s).width/2,y); c.show_text(s)
+    dark='242138'
+    t=time.monotonic() if t is None else t
+    x,y=0,0
+    if transition is not None:
+        sprite=motion[transition]
+    elif pose=='sleep':
+        sprite=motion[191]
+        y=1.6*math.sin(t*1.6)
+        for a,b,size in [(120,54,12),(136,39,15),(153,22,18)]:
+            label(a,b+4*math.sin(t*2+a*.08),'z','b983bd',size)
+    else:
+        blink=max(0,1-abs(t%4.6-.1)*10)
+        sprite=motion[254+round(6*blink)]
+        y=1.2*math.sin(t*2)
+    c.save()
+    if transition is None and pose=='right':
+        c.translate(200,0); c.scale(-1,1)
+    if transition is None and pose in ('left','right'):
+        walk(c,distance,stride)
+    else:
+        if transition is None and pose in ('sleep','idle'):
+            # Keep the bottom edge on the ground as the chest rises.
+            c.translate(0,y)
+            c.scale(1,1-y/168)
+            y=0
+        Gdk.cairo_set_source_pixbuf(c,sprite,x,y)
+        c.paint()
+    c.restore()
+    if not expanded: return
+    box(4,78,192,98,20,'976483'); box(6,80,188,94,18,dark)
+    for x,s in zip((49,111,163),('LEFT','5H','7D')): label(x,105,s,'bbb5d6',11)
+    box(17,138,166,1,.5,'454059')
+    for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'))):
+        y=128+i*33
+        label(49,y,name,color,14)
+        for x,p in zip((111,163),rows[i]): label(x,y,remaining(p),'fffaff',14)
+
+size_file=Path(GLib.get_user_config_dir())/'labubu'/'size'
+
+def start():
+    w=Gtk.Window()
+    w.set_title('Labubu'); w.set_decorated(False); w.set_keep_above(True)
+    w.set_skip_taskbar_hint(True); w.set_app_paintable(True)
+    w.set_visual(w.get_screen().get_rgba_visual())
+    area=w.get_display().get_primary_monitor().get_workarea()
+    def fit(value,area):
+        return max(5,min(value,25,area.width//20,area.height*10//208))
+    try: size=fit(int(size_file.read_text()),area)
+    except (OSError,ValueError): size=10
+    zoom=size/10
+    width,height=20*size,round(208*zoom)
+    w.set_default_size(width,height)
+    w.move(max(area.x,area.x+area.width-width-25),max(area.y,area.y+area.height-height-2))
+    expanded=False
+    origin=None
+    dragging=False
+    pose='idle'
+    until=time.monotonic()+4
+    stride=96
+    distance=0
+    last=time.monotonic()
+    sequence=[]
+    def animate(steps):
+        nonlocal until
+        end=last
+        for index in steps:
+            end+=1/FPS
+            sequence.append((end,index))
+            until+=1/FPS
+        shape()
+
+    def tick(frame_time=None):
+        nonlocal pose,until,route,distance,last,stride
+        now=time.monotonic() if frame_time is None else frame_time
+        last=now
+        if not expanded and origin is None:
+            while sequence and now+.5/FPS>=sequence[0][0]:
+                sequence.pop(0)
+                if not sequence: shape()
+            if sequence:
+                w.queue_draw()
+                return True
+            if pose in ('left','right'):
+                x,y,dx,start,returning=route
+                f=max(0,min(1,(now-start)/(until-start)))
+                fraction=progress(f)
+                distance=abs(dx)*fraction/zoom
+                w.move(round(x+dx*fraction),y)
+                if f==1:
+                    right=pose=='right'
+                    choice=random.random()
+                    if not returning and .25<=choice<.5 and abs(dx)>100:
+                        # Retrace part of this path, keeping the turn inside the work area.
+                        pose='left' if right else 'right'
+                        distance=0
+                        until=now+(until-start)*.65
+                        animate(reversed(turn_steps) if right else turn_steps)
+                        route=round(x+dx),y,round(-.65*dx),sequence[-1][0],True
+                        return True
+                    pose='sleep' if choice<.25 else 'idle'
+                    until=now+(random.uniform(25,60) if pose=='sleep' else random.uniform(7,20))
+                    steps=sit_down[right]
+                    if pose=='sleep': steps+=curl_up
+                    animate(steps)
+            elif pose=='sleep' and now>=until:
+                pose='idle'
+                until=now+random.uniform(2,5)
+                animate(wake_up)
+            elif now>=until:
+                area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
+                x,y=w.get_position()
+                tx=random.randint(area.x,max(area.x,area.x+area.width-width))
+                dx=max(-500,min(500,tx-x))
+                if not dx:
+                    until=now+4
+                    return True
+                distance=0
+                pose='left' if dx<0 else 'right'
+                stride=random.uniform(84,100)
+                speed=random.uniform(85,104)
+                until=now+max(.5,abs(dx)/speed)
+                animate(reversed(sit_down[dx>0]))
+                route=x,y,dx,sequence[-1][0],False
+        w.queue_draw()
+        return True
+    route=None
+    def rect(x,y,width,height):
+        return cairo.RectangleInt(*(round(v*zoom) for v in (x,y,width,height)))
+    def shape():
+        region=cairo.Region(rect(48,8,104,84))
+        region.union(rect(4,78,192,98) if expanded else rect(55,78,128,86))
+        if pose=='sleep': region=cairo.Region(rect(30,62,150,108))
+        if sequence or pose in ('left','right'): region=cairo.Region(rect(16,4,168,160))
+        if not sequence and pose in ('left','right'): region.union(rect(24,164,152,35))
+        w.input_shape_combine_region(region)
+        w.queue_draw()
+    scroll_delta=0
+    def scroll(_,e):
+        nonlocal scroll_delta,size,zoom,width,height,pose,until
+        if origin is not None: return True
+        if e.direction==Gdk.ScrollDirection.SMOOTH:
+            scroll_delta-=e.get_scroll_deltas()[2]
+        elif e.direction in (Gdk.ScrollDirection.UP,Gdk.ScrollDirection.DOWN):
+            scroll_delta=1 if e.direction==Gdk.ScrollDirection.UP else -1
+        steps=int(scroll_delta)
+        if not steps: return True
+        scroll_delta-=steps
+        area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
+        new=fit(size+steps,area)
+        if new==size: return True
+        # Keep the point under the cursor in place while the window changes size.
+        x,y=e.x_root-e.x*new/size,e.y_root-e.y*new/size
+        size=new
+        zoom=size/10
+        width,height=20*size,round(208*zoom)
+        if pose!='sleep' or sequence:
+            sequence.clear()
+            pose='idle'
+            until=time.monotonic()+6
+        w.resize(width,height)
+        w.move(max(area.x,min(round(x),area.x+area.width-width)),
+               max(area.y,min(round(y),area.y+area.height-height)))
+        shape()
+        try:
+            size_file.parent.mkdir(parents=True,exist_ok=True)
+            with tempfile.NamedTemporaryFile('w',dir=size_file.parent,delete=False) as f:
+                f.write(str(size))
+            os.replace(f.name,size_file)
+        except OSError as err:
+            print('Could not save Labubu size',err,file=sys.stderr)
+        return True
+    def press(_,e):
+        nonlocal origin,dragging,pose
+        if e.button==1:
+            origin=(e.x_root,e.y_root,*w.get_position())
+            dragging=False
+            sequence.clear()
+            pose='idle'
+            shape()
+        if e.button==3: w.destroy()
+    def motion(_,e):
+        nonlocal dragging
+        if origin is None: return
+        x,y,left,top=origin
+        dx,dy=e.x_root-x,e.y_root-y
+        if dragging or math.hypot(dx,dy)>6:
+            dragging=True
+            w.move(round(left+dx),round(top+dy))
+    def release(_,e):
+        nonlocal origin,expanded,until
+        if e.button!=1 or origin is None: return
+        origin=None
+        until=time.monotonic()+15
+        if not dragging:
+            expanded=not expanded
+            if expanded: refresh()
+            shape()
+    def tip(_,x,y,k,tooltip):
+        if not expanded: return False
+        lines=['Last reported limits · resets']
+        for name,row in zip(('Codex','Claude'),rows):
+            for period,p in zip(('5h','7d'),row):
+                if remaining(p)!='—': lines.append(name+' '+period+'  '+datetime.fromtimestamp(p[1]).strftime('%a %d %b %H:%M'))
+        tooltip.set_text('\n'.join(lines+[f'Scroll to resize ({size*10}%)','Drag to move · Right-click to close']))
+        return True
+    w.set_has_tooltip(True); w.connect('query-tooltip',tip)
+    w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
+    w.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
+    w.connect('scroll-event',scroll)
+    w.connect('button-press-event',press)
+    w.connect('motion-notify-event',motion)
+    w.connect('button-release-event',release)
+    def paint(widget,c):
+        c.scale(zoom,zoom)
+        draw(widget,c,expanded=expanded,pose=pose,distance=distance,stride=stride,
+             transition=sequence[0][1] if sequence else None)
+    w.connect('destroy',Gtk.main_quit)
+    w.connect('draw',paint)
+    w.show_all(); shape()
+    GLib.timeout_add_seconds(30,lambda: not expanded or refresh())
+    w.add_tick_callback(lambda widget,clock: tick(clock.get_frame_time()/1_000_000))
+    Gtk.main()
+
+if __name__=='__main__': start()

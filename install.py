@@ -1,0 +1,41 @@
+import sys, json, shutil, pathlib, shlex, os
+home = pathlib.Path.home()
+src = pathlib.Path(__file__).resolve().parent
+dest = home/'.local/share/labubu'
+settings = home/'.claude/settings.json'
+if sys.argv[1:] not in ([], ['--claude']):
+    raise SystemExit('Usage: python3 install.py [--claude]')
+configure = '--claude' in sys.argv
+data = json.loads(settings.read_text()) if configure and settings.exists() else {}
+command = shlex.quote(str(dest/'labubu.py'))+' --claude'
+if 'statusLine' in data and data['statusLine'].get('command') != command:
+    raise SystemExit('Existing Claude status line left untouched')
+dest.mkdir(parents=True,exist_ok=True)
+for name in ('labubu.py','labubu.png','kitten.png','walk.png','motion.png'):
+    shutil.copy2(src/name,dest/name)
+(dest/'labubu.py').chmod(0o755)
+apps = dest.parent/'applications'
+apps.mkdir(exist_ok=True)
+(apps/'labubu.desktop').write_text(f"""[Desktop Entry]
+Type=Application
+Name=Labubu
+Comment=Codex and Claude Code limits
+Exec="{dest}/labubu.py"
+Icon={dest}/labubu.png
+Terminal=false
+""")
+if configure and 'statusLine' not in data:
+    settings.parent.mkdir(parents=True,exist_ok=True)
+    backup=settings.with_suffix('.before-labubu.json')
+    if settings.exists():
+        with backup.open('xb') as f:
+            os.fchmod(f.fileno(),0o600)
+            f.write(settings.read_bytes())
+    data['statusLine']={'type':'command','command':command}
+    temp=settings.with_suffix('.labubu.tmp')
+    with temp.open('x') as f:
+        os.fchmod(f.fileno(),0o600)
+        json.dump(data,f,indent=2)
+    temp.replace(settings)
+
+print('Labubu installed. Open Labubu from the applications menu.')
