@@ -1,45 +1,102 @@
-# Labubu
+<h1 align="center">Labubu</h1>
 
-![Labubu](labubu.png)
+<p align="center">
+  <img src="docs/limits.gif" width="900" alt="Clicking Labubu opens a panel with the remaining five-hour and seven-day usage percentages for Codex and Claude Code.">
+</p>
 
-Labubu is a resizable Linux desktop kitten. She walks horizontally at the height you choose, turns, sits and naps. Click her to see the last reported Codex and Claude Code limits. Animation playback targets 60 FPS.
+<p align="center">
+  <strong>A Linux desktop kitten who keeps an eye on your coding limits.</strong><br>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#usage-limits">Usage limits</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#development">Development</a>
+</p>
 
-## Run from this folder
+Drag Labubu to a spot on your desktop and she’ll walk back and forth at that height. She turns around, takes naps, and stays put while you check your usage. Her animations target 60 FPS.
 
-On Zorin OS or Ubuntu, use the system Python with GTK 3, PyGObject, Pycairo and an X11 or XWayland session. If the Python packages are missing, install them with `sudo apt install python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0`.
+<table align="center">
+  <tr>
+    <td width="33%" align="center"><img src="docs/walking.gif" alt="Labubu walking from right to left" width="300"><br><strong>Walking</strong></td>
+    <td width="33%" align="center"><img src="docs/turning.gif" alt="Labubu turning through a front-facing pose" width="300"><br><strong>Turning around</strong></td>
+    <td width="33%" align="center"><img src="docs/sleeping.gif" alt="Labubu curling up for a nap and waking up" width="300"><br><strong>Taking a nap</strong></td>
+  </tr>
+</table>
 
-Open a terminal in the project folder and run the following command. Close an existing Labubu first if you only want one pet.
+## Quick start
+
+Labubu runs on Linux with Python 3, GTK 3, PyGObject, Pycairo and an X11 or XWayland session. On Ubuntu or Zorin OS, install the desktop dependencies and try her out.
 
 ```sh
+sudo apt install git python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0
+git clone https://github.com/masudibnmusa/labubu.git
+cd labubu
 /usr/bin/python3 labubu.py
 ```
 
-## Install for your user
+**Want an app launcher?** Right-click Labubu to close the preview, then run the installer from the project folder.
 
-Run `/usr/bin/python3 install.py` to copy the app into `~/.local/share/labubu` and add Labubu to the applications menu. The installer updates an existing copy. Reopen Labubu to load changes.
+```sh
+/usr/bin/python3 install.py
+```
 
-To also enable Claude Code reporting, run `/usr/bin/python3 install.py --claude`. This adds a status line command to `~/.claude/settings.json`. The installer backs up an existing settings file as `settings.before-labubu.json` before editing and stops if another status line is configured. Start a new interactive Claude Code session and send a prompt to refresh the values.
+Open **Labubu** from your applications menu. The installer copies the app to `~/.local/share/labubu`. To update an existing installation, rerun the installer and reopen Labubu.
+
+## Usage limits
+
+**Click Labubu** to see how much usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. All percentages in the demo are examples.
+
+Hover over the open panel to see reset times. Labubu refreshes when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
+
+### Codex
+
+Labubu reads recent session logs in `$CODEX_HOME/sessions`, which defaults to `~/.codex/sessions`. No extra setup is needed when your local sessions include usage reports.
+
+### Claude Code
+
+To enable Claude Code reporting, install with the optional status line integration.
+
+```sh
+/usr/bin/python3 install.py --claude
+```
+
+Start a new interactive Claude Code session and send a prompt. When Claude reports limits, the status line saves the percentages and reset times to `~/.cache/labubu-claude.json`.
+
+The installer backs up an existing `~/.claude/settings.json` as `settings.before-labubu.json` before editing it. If you already use a different status line, the installer stops and leaves it unchanged.
 
 ## Controls
 
-| Action | Result |
+| Gesture | What happens |
 | --- | --- |
 | Click | Show or hide usage |
-| Hover with usage open | See reset times |
-| Drag | Choose a new position and walking height |
+| Hover over the open panel | See reset times |
+| Drag | Set Labubu’s position and walking height |
 | Scroll over Labubu | Resize from 50% to 250% in 10% steps, subject to screen size |
-| Right-click | Close |
+| Right-click | Close Labubu |
 
-The size is saved in `~/.config/labubu/size` or under your XDG config directory. Labubu reads recent local Codex session logs from `$CODEX_HOME/sessions` or `~/.codex/sessions`. Claude reports usage and reset times to `~/.cache/labubu-claude.json`. Labubu refreshes when you open the panel and every 30 seconds while it is open. A dash means a report is missing or expired. No account credentials are bundled.
+Labubu remembers her size in `~/.config/labubu/size` or under your XDG config directory.
 
-## Source and artwork
+## Development
 
-- `labubu.py` contains the GTK app, walking animation and usage readers.
-- `install.py` creates the per-user launcher and optional Claude integration.
-- `labubu.png` is the launcher icon. `kitten.png`, `walk.png` and `motion.png` are runtime artwork.
-- `turn.png` and `settle.png` supply additional poses for `build_motion.py`. The prebuilt motion sheet is included.
+[labubu.py](labubu.py) contains the desktop app, walking animation and usage readers. [install.py](install.py) creates the launcher and optional Claude integration.
 
-Only rebuild after editing the artwork or animation. The command overwrites motion.png in this folder. The builder also needs NumPy and OpenCV. Tested with NumPy 2.5.5 and opencv-python-headless 5.1.0.95.
+Run the checks for rendering, paw placement and usage calculations without opening a desktop window.
+
+```sh
+/usr/bin/python3 test_labubu.py
+```
+
+<details>
+<summary><strong>Rebuild the animation artwork</strong></summary>
+
+The ready-to-use animation sheet is included. Rebuild it only after changing the artwork or animation. [build_motion.py](build_motion.py) overwrites `motion.png` in the project folder.
+
+| File | Purpose |
+| --- | --- |
+| `labubu.png` | Launcher icon |
+| `kitten.png`, `walk.png`, `motion.png` | Runtime artwork |
+| `turn.png`, `settle.png` | Additional poses for the animation builder |
+
+The builder uses NumPy and OpenCV. Install the pinned versions in a virtual environment with access to the system GTK packages.
 
 ```sh
 /usr/bin/python3 -m venv --system-site-packages .venv
@@ -47,4 +104,4 @@ Only rebuild after editing the artwork or animation. The command overwrites moti
 .venv/bin/python build_motion.py
 ```
 
-Run `/usr/bin/python3 test_labubu.py` to check animation rendering, paw placement and limit calculations without starting a desktop window.
+</details>
