@@ -5,11 +5,13 @@
 </p>
 
 <p align="center">
-  <strong>A Linux desktop kitten who keeps an eye on your coding limits.</strong><br>
+  <strong>An open-source Linux desktop kitten who keeps an eye on your coding limits.</strong><br>
   <a href="#quick-start">Quick start</a> ·
   <a href="#usage-limits">Usage limits</a> ·
   <a href="#controls">Controls</a> ·
-  <a href="#development">Development</a>
+  <a href="#development">Development</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#license">License</a>
 </p>
 
 Drag Labubu to a spot on your desktop and she’ll walk back and forth at that height. She turns around, takes naps, and stays put while you check your usage. Her animations target 60 FPS.
@@ -105,3 +107,17 @@ The builder uses NumPy and OpenCV. Install the pinned versions in a virtual envi
 ```
 
 </details>
+
+## Contributing
+
+Have an idea for a new animation, a bug fix, or a clearer setup guide? Contributions are welcome.
+
+1. [Fork Labubu](https://github.com/masudibnmusa/labubu/fork) and create a branch in your fork.
+2. Make your changes. For code changes, run `/usr/bin/python3 test_labubu.py`.
+3. Push your branch and [open a pull request](https://github.com/masudibnmusa/labubu/compare) against `main`. Describe what changed and how you tested it.
+
+For visual changes, a short GIF or screenshot helps reviewers see the difference.
+
+## License
+
+Labubu is open source under the [MIT License](LICENSE). Anyone can use, modify, and share it for free, including in commercial projects. Keep the copyright and permission notices in copies or substantial portions of the project.
