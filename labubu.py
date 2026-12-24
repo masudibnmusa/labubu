@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import shutil, subprocess, threading
 import random, json, os, sys, time, tempfile, math
 from pathlib import Path
 from datetime import datetime
@@ -61,6 +62,50 @@ def refresh():
     try: rows[1]=json.loads(cache.read_text())
     except (OSError,ValueError): rows[1]=empty
     return True
+
+def ram_usage():
+    fields = {}
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        key, _, value = line.partition(':')
+        if key in ('MemTotal', 'MemAvailable'):
+            fields[key] = int(value.split()[0]) * 1024
+    total = fields['MemTotal']
+    return total - fields['MemAvailable'], total
+
+def disk_usage():
+    disk = shutil.disk_usage('/')
+    return disk.used, disk.total
+
+def vram_usage():
+    if shutil.which('nvidia-smi'):
+        output = subprocess.check_output([
+            'nvidia-smi', '--query-gpu=memory.used,memory.total',
+            '--format=csv,noheader,nounits'], text=True, timeout=1.5,
+            stderr=subprocess.DEVNULL)
+        used, total = map(int, output.splitlines()[0].split(','))
+        return used * 2**20, total * 2**20
+    cards = Path('/sys/class/drm').glob('card*/device/mem_info_vram_total')
+    totals = [(int(p.read_text()), p) for p in cards]
+    total, path = max(totals)
+    return int(path.with_name('mem_info_vram_used').read_text()), total
+
+def sample(reader):
+    try:
+        used, total = reader()
+        if 0 <= used <= total and total > 0:
+            return used, total
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        pass
+    return None
+
+def capacity(pair):
+    if pair is None:
+        return '—'
+    used, total = pair
+    digits = 0 if total >= 100*2**30 else 1
+    return f'{used / 2**30:.{digits}f} / {total / 2**30:.{digits}f} GiB'
+
+hardware = [None]*3
 
 from gi.repository import GdkPixbuf
 def sprites(name,rows,cutoff):
@@ -207,6 +252,7 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
     c.set_operator(cairo.OPERATOR_OVER)
     def ink(s): c.set_source_rgb(*(v/255 for v in bytes.fromhex(s)))
     def box(x,y,w,h,r,color):
+        c.new_path()
         for i,(a,b) in enumerate(((x+w-r,y+r),(x+w-r,y+h-r),(x+r,y+h-r),(x+r,y+r))):
             c.arc(a,b,r,(i-1)*math.pi/2,i*math.pi/2)
         ink(color); c.fill()
@@ -242,13 +288,30 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
         c.paint()
     c.restore()
     if not expanded: return
-    box(4,78,192,98,20,'976483'); box(6,80,188,94,18,dark)
-    for x,s in zip((49,111,163),('LEFT','5H','7D')): label(x,105,s,'bbb5d6',11)
-    box(17,138,166,1,.5,'454059')
+    box(4,78,192,230,20,'976483'); box(6,80,188,226,18,dark)
+    for x,s in zip((49,111,163),('LEFT','5H','7D')): label(x,101,s,'bbb5d6',11)
     for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'))):
-        y=128+i*33
+        y=123+i*24
         label(49,y,name,color,14)
         for x,p in zip((111,163),rows[i]): label(x,y,remaining(p),'fffaff',14)
+    box(18,158,164,1,.5,'514864')
+    label(53,176,'PC USAGE','bbb5d6',11)
+    label(151,176,'USED / TOTAL','bbb5d6',9)
+    for i,(name,color) in enumerate((('RAM','90caff'),('Disk','ffb3d0'),('VRAM','c1abff'))):
+        y=197+39*i
+        pair=hardware[i]
+        ink(color); c.set_font_size(12); c.move_to(18,y); c.show_text(name)
+        amount=capacity(pair)
+        ink('fffaff'); c.set_font_size(12)
+        c.move_to(182-c.text_extents(amount).x_advance,y); c.show_text(amount)
+        box(18,y+8,123,6,3,'48425e')
+        if pair:
+            fraction=pair[0]/pair[1]
+            length=123*fraction
+            if length>0: box(18,y+8,length,6,min(3,length/2),color)
+            label(165,y+15,f'{fraction:.0%}',color,11)
+        else:
+            label(165,y+15,'—','bbb5d6',11)
 
 size_file=Path(GLib.get_user_config_dir())/'labubu'/'size'
 
@@ -258,15 +321,30 @@ def start():
     w.set_skip_taskbar_hint(True); w.set_app_paintable(True)
     w.set_visual(w.get_screen().get_rgba_visual())
     area=w.get_display().get_primary_monitor().get_workarea()
+    expanded=False
     def fit(value,area):
-        return max(5,min(value,25,area.width//20,area.height*10//208))
+        return max(5,min(value,25,area.width//20,area.height*10//312))
     try: size=fit(int(size_file.read_text()),area)
     except (OSError,ValueError): size=10
     zoom=size/10
     width,height=20*size,round(208*zoom)
     w.set_default_size(width,height)
     w.move(max(area.x,area.x+area.width-width-25),max(area.y,area.y+area.height-height-2))
-    expanded=False
+    panel_shift=0
+    sampling=False
+    def update_hardware():
+        nonlocal sampling
+        if not expanded or sampling: return True
+        sampling=True
+        def complete(values):
+            nonlocal sampling
+            hardware[:]=values
+            sampling=False
+            w.queue_draw()
+        def read():
+            GLib.idle_add(complete,[sample(fn) for fn in (ram_usage,disk_usage,vram_usage)])
+        threading.Thread(target=read,daemon=True).start()
+        return True
     origin=None
     dragging=False
     pose='idle'
@@ -343,7 +421,7 @@ def start():
         return cairo.RectangleInt(*(round(v*zoom) for v in (x,y,width,height)))
     def shape():
         region=cairo.Region(rect(48,8,104,84))
-        region.union(rect(4,78,192,98) if expanded else rect(55,78,128,86))
+        region.union(rect(4,78,192,230) if expanded else rect(55,78,128,86))
         if pose=='sleep': region=cairo.Region(rect(30,62,150,108))
         if sequence or pose in ('left','right'): region=cairo.Region(rect(16,4,168,160))
         if not sequence and pose in ('left','right'): region.union(rect(24,164,152,35))
@@ -351,7 +429,7 @@ def start():
         w.queue_draw()
     scroll_delta=0
     def scroll(_,e):
-        nonlocal scroll_delta,size,zoom,width,height,pose,until
+        nonlocal scroll_delta,size,zoom,width,height,pose,until,panel_shift
         if origin is not None: return True
         if e.direction==Gdk.ScrollDirection.SMOOTH:
             scroll_delta-=e.get_scroll_deltas()[2]
@@ -365,9 +443,10 @@ def start():
         if new==size: return True
         # Keep the point under the cursor in place while the window changes size.
         x,y=e.x_root-e.x*new/size,e.y_root-e.y*new/size
+        panel_shift=0
         size=new
         zoom=size/10
-        width,height=20*size,round(208*zoom)
+        width,height=20*size,round((312 if expanded else 208)*zoom)
         if pose!='sleep' or sequence:
             sequence.clear()
             pose='idle'
@@ -394,21 +473,34 @@ def start():
             shape()
         if e.button==3: w.destroy()
     def motion(_,e):
-        nonlocal dragging
+        nonlocal dragging,panel_shift
         if origin is None: return
         x,y,left,top=origin
         dx,dy=e.x_root-x,e.y_root-y
         if dragging or math.hypot(dx,dy)>6:
+            panel_shift=0
             dragging=True
             w.move(round(left+dx),round(top+dy))
     def release(_,e):
-        nonlocal origin,expanded,until
+        nonlocal origin,expanded,until,height,panel_shift
         if e.button!=1 or origin is None: return
         origin=None
         until=time.monotonic()+15
         if not dragging:
             expanded=not expanded
-            if expanded: refresh()
+            x,y=w.get_position()
+            height=round((312 if expanded else 208)*zoom)
+            if expanded:
+                area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
+                panel_shift=max(0,y+height-area.y-area.height)
+                y-=panel_shift
+                refresh()
+                update_hardware()
+            else:
+                y+=panel_shift
+                panel_shift=0
+            w.resize(width,height)
+            w.move(x,y)
             shape()
     def tip(_,x,y,k,tooltip):
         if not expanded: return False
@@ -432,6 +524,7 @@ def start():
     w.connect('destroy',Gtk.main_quit)
     w.connect('draw',paint)
     w.show_all(); shape()
+    GLib.timeout_add(2000,update_hardware)
     GLib.timeout_add_seconds(30,lambda: not expanded or refresh())
     w.add_tick_callback(lambda widget,clock: tick(clock.get_frame_time()/1_000_000))
     Gtk.main()
