@@ -37,7 +37,7 @@ Drag Labubu to a spot on your desktop and she’ll walk back and forth at that h
 
 ### Install the .deb package
 
-For Debian, Ubuntu, Zorin OS and compatible Linux desktops. Labubu needs X11 or a Wayland session with XWayland enabled.
+For Debian, Ubuntu, Zorin OS and compatible Linux desktops. On Fedora, Arch, openSUSE and other distros, [run from source](#run-from-source). Labubu needs X11 or a Wayland session with XWayland enabled.
 
 1. [Download Labubu 1.0.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb).
 2. Open a terminal in the folder where you saved the file and run the command below. APT will install the required dependencies.
@@ -65,10 +65,22 @@ To uninstall, right-click Labubu to close her, then run `sudo apt remove labubu`
 
 ### Run from source
 
-If you prefer to edit the code, install the desktop dependencies and clone the repository.
+If you prefer to edit the code, or you use a distro without `.deb` support, install the desktop dependencies for your distro.
 
 ```sh
+# Debian, Ubuntu, Zorin OS
 sudo apt install git python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0
+# Fedora
+sudo dnf install git python3-gobject python3-cairo gtk3
+# Arch, Manjaro
+sudo pacman -S git python-gobject python-cairo gtk3
+# openSUSE
+sudo zypper install git python3-gobject python3-gobject-cairo python3-cairo typelib-1_0-Gtk-3_0
+```
+
+Then clone the repository and start Labubu.
+
+```sh
 git clone https://github.com/masudibnmusa/labubu.git
 cd labubu
 /usr/bin/python3 labubu.py
