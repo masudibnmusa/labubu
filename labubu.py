@@ -261,7 +261,7 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
         c.move_to(x-c.text_extents(s).width/2,y); c.show_text(s)
     dark='242138'
     t=time.monotonic() if t is None else t
-    x,y=0,0
+    y=0
     if transition is not None:
         sprite=motion[transition]
     elif pose=='sleep':
@@ -284,7 +284,7 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
             c.translate(0,y)
             c.scale(1,1-y/168)
             y=0
-        Gdk.cairo_set_source_pixbuf(c,sprite,x,y)
+        Gdk.cairo_set_source_pixbuf(c,sprite,0,y)
         c.paint()
     c.restore()
     if not expanded: return

@@ -3,7 +3,7 @@ import cairo, gi
 gi.require_version('Gdk','3.0')
 from gi.repository import Gdk, GLib
 
-import cv2 as cv,numpy as np,math
+import cv2 as cv,numpy as np
 cv.setNumThreads(3)
 Y,X=np.mgrid[0:208,0:200].astype('f')
 grid=np.dstack((X,Y))
