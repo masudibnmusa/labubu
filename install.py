@@ -11,7 +11,7 @@ command = shlex.quote(str(dest/'labubu.py'))+' --claude'
 if 'statusLine' in data and data['statusLine'].get('command') != command:
     raise SystemExit('Existing Claude status line left untouched')
 dest.mkdir(parents=True,exist_ok=True)
-for name in ('labubu.py','labubu.png','kitten.png','walk.png','motion.png'):
+for name in ('labubu.py','labubu.png','walk.png','motion.png'):
     shutil.copy2(src/name,dest/name)
 (dest/'labubu.py').chmod(0o755)
 apps = dest.parent/'applications'
@@ -27,15 +27,18 @@ Terminal=false
 if configure and 'statusLine' not in data:
     settings.parent.mkdir(parents=True,exist_ok=True)
     backup=settings.with_suffix('.before-labubu.json')
-    if settings.exists():
+    # Keep the oldest backup: it is the user's original settings.
+    if settings.exists() and not backup.exists():
         with backup.open('xb') as f:
             os.fchmod(f.fileno(),0o600)
             f.write(settings.read_bytes())
     data['statusLine']={'type':'command','command':command}
-    temp=settings.with_suffix('.labubu.tmp')
-    with temp.open('x') as f:
+    # Write through a symlink (e.g. dotfiles) instead of replacing the link with a file.
+    target=settings.resolve()
+    temp=target.with_suffix('.labubu.tmp')
+    with temp.open('w') as f:
         os.fchmod(f.fileno(),0o600)
         json.dump(data,f,indent=2)
-    temp.replace(settings)
+    temp.replace(target)
 
 print('Labubu installed. Open Labubu from the applications menu.')

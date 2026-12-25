@@ -3,7 +3,7 @@ import cairo, gi
 gi.require_version('Gdk','3.0')
 from gi.repository import Gdk, GLib
 
-import cv2 as cv,numpy as np,math
+import cv2 as cv,numpy as np
 cv.setNumThreads(3)
 Y,X=np.mgrid[0:208,0:200].astype('f')
 grid=np.dstack((X,Y))
@@ -160,13 +160,14 @@ def between(a,b,n,i,j,mirror):
   rgb[:,:,3]=255*coverage
   yield np.clip(rgb,0,255).astype('uint8')
 atlas=[]
+starts=[]
 def clip(name,poses,counts,mirror=False):
  start=len(atlas)
  for i,n in enumerate(counts):
   a,b=(frame(j,mirror and 0<=j<5) for j in poses[i:i+2])
   atlas.extend(between(a,b,n,*poses[i:i+2],mirror))
  atlas.append(frame(poses[-1],mirror and 0<=poses[-1]<5))
- print(name,start,len(atlas)-start)
+ starts.append(start)
 clip('turn',list(range(12,24)),[4]*11)
 for right in (False,True):clip('sit',[0,1,2,3,4,5,-1],[5,5,5,6,8,7],right)
 clip('nap',[-1,6,7,9,10,11,-3],[11,12,19,11,10,9])
@@ -179,6 +180,8 @@ for k in range(7):
   weight=np.clip((y-17+34*f-Y)/3,0,1)*np.clip((17-np.abs(X-x))/3,0,1)*np.clip((18-np.abs(Y-y))/4,0,1)
   a=cv.blendLinear(a,b,1-weight,weight)
  atlas.append(a)
+# labubu.py hardcodes these frame numbers (turn_steps .. wake_up, 261 frames): update both together.
+assert starts==[0,45,82,119,192] and len(atlas)==261,(starts,len(atlas))
 def export(images,columns,path):
  images=list(images)
  images.extend([np.zeros_like(images[0])]*(-len(images)%columns))
