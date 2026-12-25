@@ -82,5 +82,11 @@ with tempfile.TemporaryDirectory() as home:
     settings.write_text(other)
     assert install().returncode != 0 and settings.read_text() == other
     assert settings.with_name('settings.before-labubu.json').read_text() == '{"model": "x"}'
+    # A symlinked settings file stays a link, and the real file gets the status line.
+    real = Path(home, 'dotfiles.json')
+    real.write_text('{}')
+    settings.unlink()
+    settings.symlink_to(real)
+    assert install().returncode == 0 and settings.is_symlink() and 'statusLine' in json.loads(real.read_text())
 
 print('Labubu checks passed')

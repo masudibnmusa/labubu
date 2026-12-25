@@ -33,10 +33,12 @@ if configure and 'statusLine' not in data:
             os.fchmod(f.fileno(),0o600)
             f.write(settings.read_bytes())
     data['statusLine']={'type':'command','command':command}
-    temp=settings.with_suffix('.labubu.tmp')
+    # Write through a symlink (e.g. dotfiles) instead of replacing the link with a file.
+    target=settings.resolve()
+    temp=target.with_suffix('.labubu.tmp')
     with temp.open('w') as f:
         os.fchmod(f.fileno(),0o600)
         json.dump(data,f,indent=2)
-    temp.replace(settings)
+    temp.replace(target)
 
 print('Labubu installed. Open Labubu from the applications menu.')
