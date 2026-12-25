@@ -27,13 +27,14 @@ Terminal=false
 if configure and 'statusLine' not in data:
     settings.parent.mkdir(parents=True,exist_ok=True)
     backup=settings.with_suffix('.before-labubu.json')
-    if settings.exists():
+    # Keep the oldest backup: it is the user's original settings.
+    if settings.exists() and not backup.exists():
         with backup.open('xb') as f:
             os.fchmod(f.fileno(),0o600)
             f.write(settings.read_bytes())
     data['statusLine']={'type':'command','command':command}
     temp=settings.with_suffix('.labubu.tmp')
-    with temp.open('x') as f:
+    with temp.open('w') as f:
         os.fchmod(f.fileno(),0o600)
         json.dump(data,f,indent=2)
     temp.replace(settings)
