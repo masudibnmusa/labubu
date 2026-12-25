@@ -1,4 +1,4 @@
-import json, math, os, subprocess, sys, tempfile
+import contextlib, io, json, math, os, subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 import labubu
@@ -38,6 +38,31 @@ labubu.hardware[:] = [(6*GiB, 8*GiB), (100*GiB, 500*GiB), None]
 panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 312)
 labubu.draw(None, labubu.cairo.Context(panel), expanded=True)
 assert any(panel.get_data()[200*4*280+3::4])
+
+# Codex: the newest codex token_count report wins; 300 min is 5h, 10080 min is 7d.
+def report(used, limit_id='codex'):
+    windows = [{'used_percent': used, 'window_minutes': 10080, 'resets_at': 2},
+               {'used_percent': 10, 'window_minutes': 300, 'resets_at': 1}]
+    return json.dumps({'payload': {'type': 'token_count', 'rate_limits':
+        {'limit_id': limit_id, 'primary': windows[1], 'secondary': windows[0]}}})
+with tempfile.TemporaryDirectory() as codex_home:
+    log = Path(codex_home, 'sessions/2026/12/25/run.jsonl')
+    log.parent.mkdir(parents=True)
+    log.write_text('\n'.join([report(90), report(40), report(70, 'other'), '{"rate_limits": broken']))
+    with patch.dict(os.environ, {'CODEX_HOME': codex_home}):
+        assert labubu.codex() == [[10, 1], [40, 2]]
+    with patch.dict(os.environ, {'CODEX_HOME': str(Path(codex_home, 'missing'))}):
+        assert labubu.codex() == labubu.empty
+
+# Claude: the status line caches both windows and the panel reads them back.
+with tempfile.TemporaryDirectory() as cache_dir, patch.object(labubu, 'cache', Path(cache_dir, 'claude.json')):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        labubu.claude({'rate_limits': {'five_hour': {'used_percentage': 30, 'resets_at': 9999999999},
+                                       'seven_day': {'used_percentage': 80, 'resets_at': 1}}})
+    assert out.getvalue() == 'Labubu  ·  5h 70% left  ·  7d — left\n'
+    labubu.refresh()
+    assert labubu.rows[1] == [[30, 9999999999], [80, 1]]
 
 # The installer edits ~/.claude/settings.json: keep other keys, back up once, rerun safely.
 with tempfile.TemporaryDirectory() as home:
