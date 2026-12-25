@@ -345,6 +345,10 @@ def start():
             GLib.idle_add(complete,[sample(fn) for fn in (ram_usage,disk_usage,vram_usage)])
         threading.Thread(target=read,daemon=True).start()
         return True
+    def refresh_soon():
+        # Scanning Codex logs can take a while with many sessions: keep it off the UI thread.
+        threading.Thread(target=lambda: (refresh(), GLib.idle_add(w.queue_draw)),daemon=True).start()
+        return True
     origin=None
     dragging=False
     pose='idle'
@@ -494,7 +498,7 @@ def start():
                 area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
                 panel_shift=max(0,y+height-area.y-area.height)
                 y-=panel_shift
-                refresh()
+                refresh_soon()
                 update_hardware()
             else:
                 y+=panel_shift
@@ -525,7 +529,7 @@ def start():
     w.connect('draw',paint)
     w.show_all(); shape()
     GLib.timeout_add(2000,update_hardware)
-    GLib.timeout_add_seconds(30,lambda: not expanded or refresh())
+    GLib.timeout_add_seconds(30,lambda: not expanded or refresh_soon())
     w.add_tick_callback(lambda widget,clock: tick(clock.get_frame_time()/1_000_000))
     Gtk.main()
 
