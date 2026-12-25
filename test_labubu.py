@@ -19,6 +19,10 @@ for index in range(len(labubu.motion)):
 for pose in ('left', 'right', 'idle', 'sleep'):
     labubu.draw(None, ctx, pose=pose, distance=27)
     assert any(surface.get_data()[3::4].tobytes())
+labubu.draw(None, ctx, t=1, pose='idle')
+calm = bytes(surface.get_data())
+labubu.draw(None, ctx, t=1, pose='idle', angry=1)
+assert bytes(surface.get_data()) != calm
 
 GiB = 2**30
 with patch.object(labubu.Path, 'read_text', return_value='MemTotal: 8388608 kB\nMemAvailable: 2097152 kB'):

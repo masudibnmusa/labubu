@@ -128,7 +128,7 @@ Click Labubu to see **RAM, disk and VRAM** below your coding limits. The bars sh
 | Disk | Used space on the filesystem mounted at `/` |
 | VRAM | Memory used on the first GPU reported by `nvidia-smi` |
 
-A bar turns red at 90% use. Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
+A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
 
 ## Controls
 
