@@ -1,7 +1,7 @@
 <h1 align="center">Labubu</h1>
 
 <p align="center">
-  <img src="docs/limits.gif" width="900" alt="Labubu shows remaining Codex and Claude Code limits above live RAM, disk and VRAM usage bars.">
+  <img src="docs/limits.gif" width="900" alt="Labubu shows remaining Codex, Claude Code and Antigravity limits with reset countdowns above RAM, disk and VRAM bars. As RAM passes 90% its bar turns red and Labubu gets angry.">
 </p>
 
 <p align="center">
@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb"><img src="docs/download-deb.svg" width="326" alt="Download Labubu for Linux (.deb)"></a><br>
-  <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.0.0">v1.0.0 · Release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/SHA256SUMS">SHA-256 checksum</a>
+  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/labubu_1.1.0-1_all.deb"><img src="docs/download-deb.svg" width="326" alt="Download Labubu for Linux (.deb)"></a><br>
+  <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.1.0">v1.1.0 · Release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/SHA256SUMS">SHA-256 checksum</a>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
   <a href="#license">License</a>
 </p>
 
-Drag Labubu to a spot on your desktop and she’ll walk back and forth at that height. She turns around, takes naps, and stays put while you check your usage. Her animations target 60 FPS.
+Drag Labubu to a spot on your desktop and she’ll walk back and forth at that height. She turns around, takes naps, and stays put while you check your usage. If your RAM runs low, she gets angry. Her animations target 60 FPS.
 
 <table align="center">
   <tr>
@@ -39,21 +39,23 @@ Drag Labubu to a spot on your desktop and she’ll walk back and forth at that h
 
 For Debian, Ubuntu, Zorin OS and compatible Linux desktops. On Fedora, Arch, openSUSE and other distros, [run from source](#run-from-source). Labubu needs X11 or a Wayland session with XWayland enabled.
 
-1. [Download Labubu 1.0.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb).
+1. [Download Labubu 1.1.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/labubu_1.1.0-1_all.deb).
 2. Open a terminal in the folder where you saved the file and run the command below. APT will install the required dependencies.
 
    ```sh
-   sudo apt install ./labubu_1.0.0-1_all.deb
+   sudo apt install ./labubu_1.1.0-1_all.deb
    ```
 
 3. Open **Labubu** from the applications menu or run `/usr/bin/labubu`. Click the kitten to see your usage.
+
+To upgrade from an earlier version, install the new package the same way, then close Labubu and open her again.
 
 > If you previously installed Labubu from source, your per-user launcher may still open that copy. Run `/usr/bin/labubu` to launch the packaged version.
 
 <details>
 <summary><strong>Verify the download or uninstall Labubu</strong></summary>
 
-Save [SHA256SUMS](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/SHA256SUMS) beside the installer. From that folder, run the following command and check that it prints `OK` before installing.
+Save [SHA256SUMS](https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/SHA256SUMS) beside the installer. From that folder, run the following command and check that it prints `OK` before installing.
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -96,7 +98,7 @@ Open **Labubu** from your applications menu. The installer copies the app to `~/
 
 ## Usage limits
 
-**Click Labubu** to see how much Codex, Claude Code and Antigravity usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for both coding limits and hardware usage.
+**Click Labubu** to see how much Codex, Claude Code and Antigravity usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for coding limits and hardware usage, and raises RAM past 90% to show Labubu getting angry.
 
 Under each percentage, Labubu shows how long until that window resets. Hover over the open panel to see the exact reset times. A limit turns red when less than 15% is left. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
 
@@ -136,13 +138,14 @@ Click Labubu to see **RAM, disk and VRAM** below your coding limits. The bars sh
 | Disk | Used space on the filesystem mounted at `/` |
 | VRAM | Memory used on the first GPU reported by `nvidia-smi` |
 
-A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
+A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks RAM every **two seconds**, even when the panel is closed, so she knows when to get angry. She checks disk and VRAM every two seconds only while the panel is open. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
 
 ## Controls
 
 | Gesture | What happens |
 | --- | --- |
 | Click | Show or hide coding limits and PC usage |
+| Click the Antigravity row | Show the quota of each Antigravity model; click again to go back |
 | Hover over the open panel | See reset times |
 | Drag | Set Labubu’s position and walking height |
 | Scroll over Labubu | Resize from 50% to 250% in 10% steps, subject to screen size |
