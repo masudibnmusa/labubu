@@ -11,7 +11,7 @@ command = shlex.quote(str(dest/'labubu.py'))+' --claude'
 if 'statusLine' in data and data['statusLine'].get('command') != command:
     raise SystemExit('Existing Claude status line left untouched')
 dest.mkdir(parents=True,exist_ok=True)
-for name in ('labubu.py','labubu.png','kitten.png','walk.png','motion.png'):
+for name in ('labubu.py','labubu.png','walk.png','motion.png'):
     shutil.copy2(src/name,dest/name)
 (dest/'labubu.py').chmod(0o755)
 apps = dest.parent/'applications'

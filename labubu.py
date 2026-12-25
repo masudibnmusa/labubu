@@ -118,7 +118,7 @@ def sprites(name,rows,cutoff):
     sheet=GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(pixels)),GdkPixbuf.Colorspace.RGB,True,8,720,180*rows,720*4)
     return [sheet.new_subpixbuf(i%4*180,i//4*180,180,180) for i in range(4*rows)]
 
-frames=sprites('kitten.png',2,40)[:4]+sprites('walk.png',3,220)
+walker=sprites('walk.png',3,220)[0]
 FPS=60
 # Each 200 x 208 cell is one frame, ordered by clip in the motion sheet.
 sheet=GdkPixbuf.Pixbuf.new_from_file(str(Path(__file__).with_name('motion.png')))
@@ -209,13 +209,13 @@ def walk(c,distance,stride):
     c.save()
     c.translate(152,99); c.rotate(.09*math.sin(beat-.95)-.6*pitch); c.translate(-152,-99)
     c.rectangle(128,20,62,78); c.clip()
-    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    Gdk.cairo_set_source_pixbuf(c,walker,10,14); c.paint()
     c.restore()
     c.move_to(58,96); c.line_to(128,84); c.line_to(128,94)
     c.line_to(169,94); c.line_to(169,101)
     c.line_to(150,111); c.curve_to(143,141,87,146,63,126)
     c.line_to(54,111); c.close_path(); c.clip()
-    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    Gdk.cairo_set_source_pixbuf(c,walker,10,14); c.paint()
     c.restore()
     leg(True,False); leg(False,False)
     # Blend the original fur over the moving shoulders and haunches.
@@ -225,7 +225,7 @@ def walk(c,distance,stride):
     mask=cairo.LinearGradient(0,108,0,128)
     mask.add_color_stop_rgba(0,0,0,0,1)
     mask.add_color_stop_rgba(1,0,0,0,0)
-    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.mask(mask)
+    Gdk.cairo_set_source_pixbuf(c,walker,10,14); c.mask(mask)
     c.restore()
 
     # The neck absorbs the shoulder roll so her gaze stays relatively level.
@@ -236,7 +236,7 @@ def walk(c,distance,stride):
     c.move_to(10,15); c.line_to(104,15); c.line_to(104,91)
     c.curve_to(94,99,76,113,55,108)
     c.line_to(10,104); c.close_path(); c.clip()
-    Gdk.cairo_set_source_pixbuf(c,frames[4],10,14); c.paint()
+    Gdk.cairo_set_source_pixbuf(c,walker,10,14); c.paint()
     c.restore()
 
 def progress(f):

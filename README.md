@@ -148,8 +148,8 @@ The ready-to-use animation sheet is included. Rebuild it only after changing the
 | File | Purpose |
 | --- | --- |
 | `labubu.png` | Launcher icon |
-| `kitten.png`, `walk.png`, `motion.png` | Runtime artwork |
-| `turn.png`, `settle.png` | Additional poses for the animation builder |
+| `walk.png`, `motion.png` | Runtime artwork |
+| `kitten.png`, `turn.png`, `settle.png` | Additional poses for the animation builder |
 
 The builder uses NumPy and OpenCV. Install the pinned versions in a virtual environment with access to the system GTK packages.
 
