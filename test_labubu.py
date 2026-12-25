@@ -1,4 +1,5 @@
-import math
+import json, math, os, subprocess, sys, tempfile
+from pathlib import Path
 from unittest.mock import patch
 import labubu
 
@@ -37,4 +38,24 @@ labubu.hardware[:] = [(6*GiB, 8*GiB), (100*GiB, 500*GiB), None]
 panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 312)
 labubu.draw(None, labubu.cairo.Context(panel), expanded=True)
 assert any(panel.get_data()[200*4*280+3::4])
+
+# The installer edits ~/.claude/settings.json: keep other keys, back up once, rerun safely.
+with tempfile.TemporaryDirectory() as home:
+    settings = Path(home, '.claude/settings.json')
+    settings.parent.mkdir()
+    settings.write_text('{"model": "x"}')
+    def install():
+        return subprocess.run([sys.executable, 'install.py', '--claude'], cwd=Path(__file__).parent,
+                              env={**os.environ, 'HOME': home}, capture_output=True, text=True)
+    assert install().returncode == 0
+    data = json.loads(settings.read_text())
+    assert data['model'] == 'x' and data['statusLine']['command'].endswith('labubu.py --claude')
+    assert settings.with_name('settings.before-labubu.json').read_text() == '{"model": "x"}'
+    settings.write_text('{"model": "y"}')
+    assert install().returncode == 0 and json.loads(settings.read_text())['model'] == 'y'
+    other = '{"statusLine": {"type": "command", "command": "mine"}}'
+    settings.write_text(other)
+    assert install().returncode != 0 and settings.read_text() == other
+    assert settings.with_name('settings.before-labubu.json').read_text() == '{"model": "x"}'
+
 print('Labubu checks passed')
