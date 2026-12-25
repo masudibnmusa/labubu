@@ -19,6 +19,10 @@ for index in range(len(labubu.motion)):
 for pose in ('left', 'right', 'idle', 'sleep'):
     labubu.draw(None, ctx, pose=pose, distance=27)
     assert any(surface.get_data()[3::4].tobytes())
+labubu.draw(None, ctx, t=1, pose='idle')
+calm = bytes(surface.get_data())
+labubu.draw(None, ctx, t=1, pose='idle', angry=1)
+assert bytes(surface.get_data()) != calm
 
 GiB = 2**30
 with patch.object(labubu.Path, 'read_text', return_value='MemTotal: 8388608 kB\nMemAvailable: 2097152 kB'):
@@ -33,6 +37,8 @@ with patch.object(labubu.shutil, 'which', return_value='/usr/bin/nvidia-smi'):
     with patch.object(labubu.subprocess, 'check_output', return_value='N/A, N/A'):
         assert labubu.sample(labubu.vram_usage) is None
 assert labubu.capacity((GiB, 8*GiB)) == '1.0 / 8.0 GiB'
+with patch.object(labubu.time, 'time', return_value=0):
+    assert [labubu.countdown(t) for t in (90061, 3720, 59, -5)] == ['1d 1h', '1h 02m', '0m', '0m']
 assert labubu.sample(lambda: (0, 0)) is None
 labubu.hardware[:] = [(6*GiB, 8*GiB), (100*GiB, 500*GiB), None]
 panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 312)

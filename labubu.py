@@ -98,6 +98,11 @@ def sample(reader):
         pass
     return None
 
+def countdown(reset):
+    seconds=max(0,int(reset-time.time()))
+    days,hours,minutes=seconds//86400,seconds%86400//3600,seconds%3600//60
+    return f'{days}d {hours}h' if days else f'{hours}h {minutes:02d}m' if hours else f'{minutes}m'
+
 def capacity(pair):
     if pair is None:
         return '—'
@@ -246,7 +251,33 @@ def progress(f):
     if f>1-ramp: return 1-progress(1-f)
     return (f-ramp/2)/(1-ramp)
 
-def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,stride=96):
+def fury(c,t,rage):
+    # Drawn over the idle sprite. rage grows from 0 at 90% RAM to 1 at 95%.
+    def ink(s,a=1): c.set_source_rgba(*(v/255 for v in bytes.fromhex(s)),a)
+    for x,y in ((78,66),(132,62)):
+        flush=cairo.RadialGradient(x,y,0,x,y,11)
+        flush.add_color_stop_rgba(0,1,.2,.3,.3+.3*rage)
+        flush.add_color_stop_rgba(1,1,.2,.3,0)
+        c.set_source(flush); c.arc(x,y,11,0,math.tau); c.fill()
+    # Lower each upper lid along a slant, inner corners lowest, for a frown.
+    for (ex,ey),(x0,y0,x1,y1) in (((89,55),(77,47.5,100,54.5)),((120,53),(109,52.5,132,45.5))):
+        c.save(); c.arc(ex,ey,10.5,0,math.tau); c.clip()
+        c.move_to(x0,y0-12); c.line_to(x0,y0); c.line_to(x1,y1); c.line_to(x1,y1-12)
+        ink('faa8be'); c.fill()
+        c.restore()
+        c.move_to(x0,y0); c.line_to(x1,y1)
+        ink('3a1626'); c.set_line_width(2.2); c.set_line_cap(cairo.LINE_CAP_ROUND); c.stroke()
+    # A pulsing anger mark beside the right ear.
+    c.save()
+    c.translate(155,32); c.scale(*(2*[1+(.1+.1*rage)*math.sin(t*9)]))
+    for k in range(4):
+        c.save(); c.rotate(k*math.pi/2)
+        c.move_to(2.5,-7.5); c.curve_to(2.5,-3,3,-2.5,7.5,-2.5)
+        c.restore()
+    ink('ff3b52'); c.set_line_width(2.6); c.stroke()
+    c.restore()
+
+def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,stride=96,angry=None):
     c.set_operator(cairo.OPERATOR_CLEAR)
     c.paint()
     c.set_operator(cairo.OPERATOR_OVER)
@@ -256,9 +287,12 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
         for i,(a,b) in enumerate(((x+w-r,y+r),(x+w-r,y+h-r),(x+r,y+h-r),(x+r,y+r))):
             c.arc(a,b,r,(i-1)*math.pi/2,i*math.pi/2)
         ink(color); c.fill()
-    def label(x,y,s,color,size):
-        ink(color); c.select_font_face('DejaVu Sans',0,1); c.set_font_size(size)
-        c.move_to(x-c.text_extents(s).width/2,y); c.show_text(s)
+    def label(x,y,s,color,size,bold=True,align=.5):
+        ink(color); c.select_font_face('DejaVu Sans',0,int(bold)); c.set_font_size(size)
+        c.move_to(x-c.text_extents(s).x_advance*align,y); c.show_text(s)
+    def meter(x,y,length,fraction,color):
+        box(x,y,length,4,2,'3a3450')
+        if fraction>0: box(x,y,max(4,length*fraction),4,2,color)
     dark='242138'
     t=time.monotonic() if t is None else t
     y=0
@@ -271,6 +305,7 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
             label(a,b+4*math.sin(t*2+a*.08),'z','b983bd',size)
     else:
         blink=max(0,1-abs(t%4.6-.1)*10)
+        if angry is not None: blink=0
         sprite=motion[254+round(6*blink)]
         y=1.2*math.sin(t*2)
     c.save()
@@ -284,34 +319,41 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
             c.translate(0,y)
             c.scale(1,1-y/168)
             y=0
+        if transition is None and pose=='idle' and angry is not None:
+            c.translate((.6+1.4*angry)*math.sin(t*38),0)
         Gdk.cairo_set_source_pixbuf(c,sprite,0,y)
         c.paint()
+        if transition is None and pose=='idle' and angry is not None: fury(c,t,angry)
     c.restore()
     if not expanded: return
     box(4,78,192,230,20,'976483'); box(6,80,188,226,18,dark)
-    for x,s in zip((49,111,163),('LEFT','5H','7D')): label(x,101,s,'bbb5d6',11)
+    muted,low='a59fc4','ff7a85'
+    label(18,98,'LIMITS LEFT',muted,9,align=0)
+    for x,s in zip((104,156),('5H','7D')): label(x,98,s,muted,9)
     for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'))):
-        y=123+i*24
-        label(49,y,name,color,14)
-        for x,p in zip((111,163),rows[i]): label(x,y,remaining(p),'fffaff',14)
-    box(18,158,164,1,.5,'514864')
-    label(53,176,'PC USAGE','bbb5d6',11)
-    label(151,176,'USED / TOTAL','bbb5d6',9)
+        y=120+i*36
+        label(18,y+3,name,color,13,align=0)
+        for x,p in zip((104,156),rows[i]):
+            left=remaining(p)
+            if left=='—':
+                label(x,y,left,muted,14); meter(x-20,y+5,40,0,color)
+                continue
+            share=(100-p[0])/100
+            # Fewer than 15% left: warn in red.
+            label(x,y,left,'fffaff' if share>=.15 else low,14)
+            meter(x-20,y+5,40,share,color if share>=.15 else low)
+            label(x,y+18,countdown(p[1]),muted,9,False)
+    box(18,184,164,1,.5,'3f3856')
+    label(18,201,'PC USAGE',muted,9,align=0)
     for i,(name,color) in enumerate((('RAM','90caff'),('Disk','ffb3d0'),('VRAM','c1abff'))):
-        y=197+39*i
+        y=219+32*i
         pair=hardware[i]
-        ink(color); c.set_font_size(12); c.move_to(18,y); c.show_text(name)
-        amount=capacity(pair)
-        ink('fffaff'); c.set_font_size(12)
-        c.move_to(182-c.text_extents(amount).x_advance,y); c.show_text(amount)
-        box(18,y+8,123,6,3,'48425e')
-        if pair:
-            fraction=pair[0]/pair[1]
-            length=123*fraction
-            if length>0: box(18,y+8,length,6,min(3,length/2),color)
-            label(165,y+15,f'{fraction:.0%}',color,11)
-        else:
-            label(165,y+15,'—','bbb5d6',11)
+        label(18,y,name,color,11,align=0)
+        label(182,y,capacity(pair),muted,9,False,align=1)
+        fraction=pair[0]/pair[1] if pair else 0
+        hot=fraction>=.9
+        meter(18,y+6,132,fraction,low if hot else color)
+        label(182,y+11,f'{fraction:.0%}' if pair else '—',(low if hot else 'fffaff') if pair else muted,10,align=1)
 
 size_file=Path(GLib.get_user_config_dir())/'labubu'/'size'
 
@@ -344,6 +386,14 @@ def start():
         def read():
             GLib.idle_add(complete,[sample(fn) for fn in (ram_usage,disk_usage,vram_usage)])
         threading.Thread(target=read,daemon=True).start()
+        return True
+    angry=None
+    def check_ram():
+        nonlocal angry
+        pair=sample(ram_usage)
+        used=pair[0]/pair[1] if pair else 0
+        # Angry from 90% RAM; calm only below 88%, so she does not flicker at the edge.
+        angry=max(0,min(1,(used-.9)/.05)) if used>=.9 or angry is not None and used>=.88 else None
         return True
     def refresh_soon():
         # Scanning Codex logs can take a while with many sessions: keep it off the UI thread.
@@ -386,7 +436,7 @@ def start():
                 if f==1:
                     right=pose=='right'
                     choice=random.random()
-                    if not returning and .25<=choice<.5 and abs(dx)>100:
+                    if not returning and angry is None and .25<=choice<.5 and abs(dx)>100:
                         # Retrace part of this path, keeping the turn inside the work area.
                         pose='left' if right else 'right'
                         distance=0
@@ -394,15 +444,18 @@ def start():
                         animate(reversed(turn_steps) if right else turn_steps)
                         route=round(x+dx),y,round(-.65*dx),sequence[-1][0],True
                         return True
-                    pose='sleep' if choice<.25 else 'idle'
+                    pose='sleep' if choice<.25 and angry is None else 'idle'
                     until=now+(random.uniform(25,60) if pose=='sleep' else random.uniform(7,20))
                     steps=sit_down[right]
                     if pose=='sleep': steps+=curl_up
                     animate(steps)
-            elif pose=='sleep' and now>=until:
+            elif pose=='sleep' and (now>=until or angry is not None):
                 pose='idle'
                 until=now+random.uniform(2,5)
                 animate(wake_up)
+            elif now>=until and angry is not None:
+                # Too angry to wander: stay put until RAM drops.
+                until=now+2
             elif now>=until:
                 area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
                 x,y=w.get_position()
@@ -523,12 +576,13 @@ def start():
     w.connect('button-release-event',release)
     def paint(widget,c):
         c.scale(zoom,zoom)
-        draw(widget,c,expanded=expanded,pose=pose,distance=distance,stride=stride,
+        draw(widget,c,expanded=expanded,pose=pose,distance=distance,stride=stride,angry=angry,
              transition=sequence[0][1] if sequence else None)
     w.connect('destroy',Gtk.main_quit)
     w.connect('draw',paint)
     w.show_all(); shape()
     GLib.timeout_add(2000,update_hardware)
+    check_ram(); GLib.timeout_add(2000,check_ram)
     GLib.timeout_add_seconds(30,lambda: not expanded or refresh_soon())
     w.add_tick_callback(lambda widget,clock: tick(clock.get_frame_time()/1_000_000))
     Gtk.main()

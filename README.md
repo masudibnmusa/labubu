@@ -37,7 +37,7 @@ Drag Labubu to a spot on your desktop and she’ll walk back and forth at that h
 
 ### Install the .deb package
 
-For Debian, Ubuntu, Zorin OS and compatible Linux desktops. Labubu needs X11 or a Wayland session with XWayland enabled.
+For Debian, Ubuntu, Zorin OS and compatible Linux desktops. On Fedora, Arch, openSUSE and other distros, [run from source](#run-from-source). Labubu needs X11 or a Wayland session with XWayland enabled.
 
 1. [Download Labubu 1.0.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.0.0/labubu_1.0.0-1_all.deb).
 2. Open a terminal in the folder where you saved the file and run the command below. APT will install the required dependencies.
@@ -65,10 +65,22 @@ To uninstall, right-click Labubu to close her, then run `sudo apt remove labubu`
 
 ### Run from source
 
-If you prefer to edit the code, install the desktop dependencies and clone the repository.
+If you prefer to edit the code, or you use a distro without `.deb` support, install the desktop dependencies for your distro.
 
 ```sh
+# Debian, Ubuntu, Zorin OS
 sudo apt install git python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0
+# Fedora
+sudo dnf install git python3-gobject python3-cairo gtk3
+# Arch, Manjaro
+sudo pacman -S git python-gobject python-cairo gtk3
+# openSUSE
+sudo zypper install git python3-gobject python3-gobject-cairo python3-cairo typelib-1_0-Gtk-3_0
+```
+
+Then clone the repository and start Labubu.
+
+```sh
 git clone https://github.com/masudibnmusa/labubu.git
 cd labubu
 /usr/bin/python3 labubu.py
@@ -86,7 +98,7 @@ Open **Labubu** from your applications menu. The installer copies the app to `~/
 
 **Click Labubu** to see how much usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for both coding limits and hardware usage.
 
-Hover over the open panel to see reset times. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
+Under each percentage, Labubu shows how long until that window resets. Hover over the open panel to see the exact reset times. A limit turns red when less than 15% is left. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
 
 ### Codex
 
@@ -116,7 +128,7 @@ Click Labubu to see **RAM, disk and VRAM** below your coding limits. The bars sh
 | Disk | Used space on the filesystem mounted at `/` |
 | VRAM | Memory used on the first GPU reported by `nvidia-smi` |
 
-Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
+A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
 
 ## Controls
 
