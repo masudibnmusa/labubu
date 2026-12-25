@@ -1,6 +1,6 @@
 #!/usr/bin/python3
-import shutil, subprocess, threading
-import random, json, os, sys, time, tempfile, math
+import shutil, subprocess, threading, urllib.request
+import random, json, os, re, sys, time, tempfile, math
 from pathlib import Path
 from datetime import datetime
 
@@ -47,6 +47,45 @@ def codex():
                 return [windows.get(n,[None,None]) for n in (300,10080)]
     return empty
 
+# Never send the local token through a proxy from http_proxy.
+local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def antigravity():
+    """Return (limits row, [[family, used %, reset], ...], current family or None)."""
+    # Antigravity keeps model quotas in its running language server. Its daemon
+    # file holds the local port and the token its own tools use to connect.
+    # shortcut: undocumented API, verified with Antigravity 2.43.1; recheck if the row goes blank after an update.
+    for path in sorted((home/'.gemini/antigravity/daemon').glob('hub_*.json')):
+        try:
+            hub = json.loads(path.read_text())
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{int(hub['httpPort'])}/exa.language_server_pb.LanguageServerService/GetUserStatus",
+                data=b'{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}',
+                headers={'Content-Type':'application/json','Connect-Protocol-Version':'1',
+                         'X-Codeium-Csrf-Token':hub['csrfToken']})
+            with local.open(request,timeout=2) as response:
+                data = json.load(response)['userStatus']['cascadeModelConfigData']
+            configs, groups = data['clientModelConfigs'], data.get('groupedModels',{})
+        except (OSError,ValueError,KeyError,TypeError): continue  # a stale file from a closed Antigravity
+        try:
+            selected = re.search(r'last_selected_agent_model:\s*(\S+)',(home/'.gemini/antigravity/antigravity_state.pbtxt').read_text())[1]
+        except (OSError,TypeError): selected = None
+        families, current = {}, None
+        for m in configs:
+            quota = m.get('quotaInfo',{})
+            if 'resetTime' not in quota: continue
+            # Variants like "gemini-4-neon-high" share the family "gemini-4-neon" in groupedModels.
+            base = m.get('modelId','').rsplit('-',1)[0]
+            name = groups[base]['displayName'] if base in groups else m.get('label','?')
+            # Protobuf JSON leaves out zero, so a missing fraction means the quota is used up.
+            used = 100-100*quota.get('remainingFraction',0)
+            reset = datetime.fromisoformat(quota['resetTime'].replace('Z','+00:00')).timestamp()
+            if name not in families or used > families[name][1]: families[name] = [name,used,reset]
+            if m.get('modelOrAlias',{}).get('model') == selected: current = name
+        if not families: continue
+        shown = families[current] if current else max(families.values(),key=lambda f:f[1])
+        return [shown[1:],[None,None]], list(families.values()), current
+    return empty, [], None
+
 if __name__=='__main__' and '--claude' in sys.argv:
     claude(json.load(sys.stdin))
     sys.exit()
@@ -55,12 +94,17 @@ os.environ['GDK_BACKEND']='x11'
 import gi, cairo
 gi.require_version('Gtk','3.0')
 from gi.repository import Gtk,Gdk,GLib
-rows = [empty,empty]
+rows = [empty,empty,empty]
+# Antigravity per-model quotas: [[family, used %, reset], ...] and the selected family.
+models, current_model = [], None
 def refresh():
+    global current_model
     try: rows[0]=codex()
     except OSError: rows[0]=empty
     try: rows[1]=json.loads(cache.read_text())
     except (OSError,ValueError): rows[1]=empty
+    try: rows[2],models[:],current_model=antigravity()
+    except (ValueError,TypeError): rows[2],models[:],current_model=empty,[],None
     return True
 
 def ram_usage():
@@ -277,7 +321,11 @@ def fury(c,t,rage):
     ink('ff3b52'); c.set_line_width(2.6); c.stroke()
     c.restore()
 
-def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,stride=96,angry=None):
+def on_antigravity(x,y):
+    # The Antigravity limits row, in unzoomed panel coordinates.
+    return 10<=x<=194 and 176<=y<=214
+
+def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,stride=96,angry=None,view='limits'):
     c.set_operator(cairo.OPERATOR_CLEAR)
     c.paint()
     c.set_operator(cairo.OPERATOR_OVER)
@@ -326,27 +374,48 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
         if transition is None and pose=='idle' and angry is not None: fury(c,t,angry)
     c.restore()
     if not expanded: return
-    box(4,78,192,230,20,'976483'); box(6,80,188,226,18,dark)
+    box(4,78,192,266,20,'976483'); box(6,80,188,262,18,dark)
     muted,low='a59fc4','ff7a85'
+    if view=='models':
+        label(18,98,'‹  ANTIGRAVITY MODELS',muted,9,align=0)
+        if not models: label(100,200,'Open Antigravity to see models',muted,10,False)
+        # shortcut: room for 8 model families; scroll or shrink rows if Antigravity offers more.
+        for i,(name,used,reset) in enumerate(models[:8]):
+            y=122+i*28
+            mine=name==current_model
+            if mine: box(10,y-13,180,27,8,'332c4c')
+            label(18,y,name,'8ab4f8' if mine else 'fffaff',10.5,mine,align=0)
+            left=remaining([used,reset])
+            share=(100-used)/100 if left!='—' else 0
+            label(182,y,left,muted if left=='—' else 'fffaff' if share>=.15 else low,11,align=1)
+            meter(18,y+5,122,share,'8ab4f8' if share>=.15 else low)
+            if left!='—': label(182,y+10,countdown(reset),muted,8.5,False,align=1)
+        return
     label(18,98,'LIMITS LEFT',muted,9,align=0)
-    for x,s in zip((104,156),('5H','7D')): label(x,98,s,muted,9)
-    for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'))):
+    for x,s in zip((122,164),('5H','7D')): label(x,98,s,muted,9)
+    for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'),('Antigravity','8ab4f8'))):
         y=120+i*36
-        label(18,y+3,name,color,13,align=0)
-        for x,p in zip((104,156),rows[i]):
+        label(18,y+3,name,color,12,align=0)
+        for x,p in zip((122,164),rows[i]):
             left=remaining(p)
             if left=='—':
-                label(x,y,left,muted,14); meter(x-20,y+5,40,0,color)
+                label(x,y,left,muted,13); meter(x-17,y+5,34,0,color)
                 continue
             share=(100-p[0])/100
             # Fewer than 15% left: warn in red.
-            label(x,y,left,'fffaff' if share>=.15 else low,14)
-            meter(x-20,y+5,40,share,color if share>=.15 else low)
+            label(x,y,left,'fffaff' if share>=.15 else low,13)
+            meter(x-17,y+5,34,share,color if share>=.15 else low)
             label(x,y+18,countdown(p[1]),muted,9,False)
-    box(18,184,164,1,.5,'3f3856')
-    label(18,201,'PC USAGE',muted,9,align=0)
+    # Under "Antigravity": the selected model, and a hint that the row opens the model list.
+    if current_model:
+        c.save(); c.rectangle(0,0,98,400); c.clip()
+        label(18,210,current_model,muted,8,False,align=0)
+        c.restore()
+    label(189,195,'›',muted,13)
+    box(18,220,164,1,.5,'3f3856')
+    label(18,237,'PC USAGE',muted,9,align=0)
     for i,(name,color) in enumerate((('RAM','90caff'),('Disk','ffb3d0'),('VRAM','c1abff'))):
-        y=219+32*i
+        y=255+32*i
         pair=hardware[i]
         label(18,y,name,color,11,align=0)
         label(182,y,capacity(pair),muted,9,False,align=1)
@@ -365,7 +434,7 @@ def start():
     area=w.get_display().get_primary_monitor().get_workarea()
     expanded=False
     def fit(value,area):
-        return max(5,min(value,25,area.width//20,area.height*10//312))
+        return max(5,min(value,25,area.width//20,area.height*10//348))
     try: size=fit(int(size_file.read_text()),area)
     except (OSError,ValueError): size=10
     zoom=size/10
@@ -401,6 +470,7 @@ def start():
         return True
     origin=None
     dragging=False
+    view='limits'
     pose='idle'
     until=time.monotonic()+4
     stride=96
@@ -478,7 +548,7 @@ def start():
         return cairo.RectangleInt(*(round(v*zoom) for v in (x,y,width,height)))
     def shape():
         region=cairo.Region(rect(48,8,104,84))
-        region.union(rect(4,78,192,230) if expanded else rect(55,78,128,86))
+        region.union(rect(4,78,192,266) if expanded else rect(55,78,128,86))
         if pose=='sleep': region=cairo.Region(rect(30,62,150,108))
         if sequence or pose in ('left','right'): region=cairo.Region(rect(16,4,168,160))
         if not sequence and pose in ('left','right'): region.union(rect(24,164,152,35))
@@ -503,7 +573,7 @@ def start():
         panel_shift=0
         size=new
         zoom=size/10
-        width,height=20*size,round((312 if expanded else 208)*zoom)
+        width,height=20*size,round((348 if expanded else 208)*zoom)
         if pose!='sleep' or sequence:
             sequence.clear()
             pose='idle'
@@ -539,14 +609,20 @@ def start():
             dragging=True
             w.move(round(left+dx),round(top+dy))
     def release(_,e):
-        nonlocal origin,expanded,until,height,panel_shift
+        nonlocal origin,expanded,until,height,panel_shift,view
         if e.button!=1 or origin is None: return
         origin=None
         until=time.monotonic()+15
+        if not dragging and expanded and (view=='models' or on_antigravity(e.x/zoom,e.y/zoom)):
+            view='limits' if view=='models' else 'models'
+            if view=='models': refresh_soon()
+            w.queue_draw()
+            return
+        view='limits'
         if not dragging:
             expanded=not expanded
             x,y=w.get_position()
-            height=round((312 if expanded else 208)*zoom)
+            height=round((348 if expanded else 208)*zoom)
             if expanded:
                 area=w.get_display().get_monitor_at_window(w.get_window()).get_workarea()
                 panel_shift=max(0,y+height-area.y-area.height)
@@ -562,7 +638,7 @@ def start():
     def tip(_,x,y,k,tooltip):
         if not expanded: return False
         lines=['Last reported limits · resets']
-        for name,row in zip(('Codex','Claude'),rows):
+        for name,row in zip(('Codex','Claude','Antigravity'),rows):
             for period,p in zip(('5h','7d'),row):
                 if remaining(p)!='—': lines.append(name+' '+period+'  '+datetime.fromtimestamp(p[1]).strftime('%a %d %b %H:%M'))
         tooltip.set_text('\n'.join(lines+[f'Scroll to resize ({size*10}%)','Drag to move · Right-click to close']))
@@ -576,7 +652,7 @@ def start():
     w.connect('button-release-event',release)
     def paint(widget,c):
         c.scale(zoom,zoom)
-        draw(widget,c,expanded=expanded,pose=pose,distance=distance,stride=stride,angry=angry,
+        draw(widget,c,expanded=expanded,pose=pose,distance=distance,stride=stride,angry=angry,view=view,
              transition=sequence[0][1] if sequence else None)
     w.connect('destroy',Gtk.main_quit)
     w.connect('draw',paint)
