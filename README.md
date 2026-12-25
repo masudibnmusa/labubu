@@ -98,7 +98,7 @@ Open **Labubu** from your applications menu. The installer copies the app to `~/
 
 **Click Labubu** to see how much usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for both coding limits and hardware usage.
 
-Hover over the open panel to see reset times. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
+Under each percentage, Labubu shows how long until that window resets. Hover over the open panel to see the exact reset times. A limit turns red when less than 15% is left. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
 
 ### Codex
 
@@ -128,7 +128,7 @@ Click Labubu to see **RAM, disk and VRAM** below your coding limits. The bars sh
 | Disk | Used space on the filesystem mounted at `/` |
 | VRAM | Memory used on the first GPU reported by `nvidia-smi` |
 
-Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
+A bar turns red at 90% use. Labubu checks these local counters every **two seconds** while the panel is open. Close it to stop polling. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
 
 ## Controls
 

@@ -98,6 +98,11 @@ def sample(reader):
         pass
     return None
 
+def countdown(reset):
+    seconds=max(0,int(reset-time.time()))
+    days,hours,minutes=seconds//86400,seconds%86400//3600,seconds%3600//60
+    return f'{days}d {hours}h' if days else f'{hours}h {minutes:02d}m' if hours else f'{minutes}m'
+
 def capacity(pair):
     if pair is None:
         return '—'
@@ -256,9 +261,12 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
         for i,(a,b) in enumerate(((x+w-r,y+r),(x+w-r,y+h-r),(x+r,y+h-r),(x+r,y+r))):
             c.arc(a,b,r,(i-1)*math.pi/2,i*math.pi/2)
         ink(color); c.fill()
-    def label(x,y,s,color,size):
-        ink(color); c.select_font_face('DejaVu Sans',0,1); c.set_font_size(size)
-        c.move_to(x-c.text_extents(s).width/2,y); c.show_text(s)
+    def label(x,y,s,color,size,bold=True,align=.5):
+        ink(color); c.select_font_face('DejaVu Sans',0,int(bold)); c.set_font_size(size)
+        c.move_to(x-c.text_extents(s).x_advance*align,y); c.show_text(s)
+    def meter(x,y,length,fraction,color):
+        box(x,y,length,4,2,'3a3450')
+        if fraction>0: box(x,y,max(4,length*fraction),4,2,color)
     dark='242138'
     t=time.monotonic() if t is None else t
     y=0
@@ -289,29 +297,33 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
     c.restore()
     if not expanded: return
     box(4,78,192,230,20,'976483'); box(6,80,188,226,18,dark)
-    for x,s in zip((49,111,163),('LEFT','5H','7D')): label(x,101,s,'bbb5d6',11)
+    muted,low='a59fc4','ff7a85'
+    label(18,98,'LIMITS LEFT',muted,9,align=0)
+    for x,s in zip((104,156),('5H','7D')): label(x,98,s,muted,9)
     for i,(name,color) in enumerate((('Codex','82edd0'),('Claude','ffb391'))):
-        y=123+i*24
-        label(49,y,name,color,14)
-        for x,p in zip((111,163),rows[i]): label(x,y,remaining(p),'fffaff',14)
-    box(18,158,164,1,.5,'514864')
-    label(53,176,'PC USAGE','bbb5d6',11)
-    label(151,176,'USED / TOTAL','bbb5d6',9)
+        y=120+i*36
+        label(18,y+3,name,color,13,align=0)
+        for x,p in zip((104,156),rows[i]):
+            left=remaining(p)
+            if left=='—':
+                label(x,y,left,muted,14); meter(x-20,y+5,40,0,color)
+                continue
+            share=(100-p[0])/100
+            # Fewer than 15% left: warn in red.
+            label(x,y,left,'fffaff' if share>=.15 else low,14)
+            meter(x-20,y+5,40,share,color if share>=.15 else low)
+            label(x,y+18,countdown(p[1]),muted,9,False)
+    box(18,184,164,1,.5,'3f3856')
+    label(18,201,'PC USAGE',muted,9,align=0)
     for i,(name,color) in enumerate((('RAM','90caff'),('Disk','ffb3d0'),('VRAM','c1abff'))):
-        y=197+39*i
+        y=219+32*i
         pair=hardware[i]
-        ink(color); c.set_font_size(12); c.move_to(18,y); c.show_text(name)
-        amount=capacity(pair)
-        ink('fffaff'); c.set_font_size(12)
-        c.move_to(182-c.text_extents(amount).x_advance,y); c.show_text(amount)
-        box(18,y+8,123,6,3,'48425e')
-        if pair:
-            fraction=pair[0]/pair[1]
-            length=123*fraction
-            if length>0: box(18,y+8,length,6,min(3,length/2),color)
-            label(165,y+15,f'{fraction:.0%}',color,11)
-        else:
-            label(165,y+15,'—','bbb5d6',11)
+        label(18,y,name,color,11,align=0)
+        label(182,y,capacity(pair),muted,9,False,align=1)
+        fraction=pair[0]/pair[1] if pair else 0
+        hot=fraction>=.9
+        meter(18,y+6,132,fraction,low if hot else color)
+        label(182,y+11,f'{fraction:.0%}' if pair else '—',(low if hot else 'fffaff') if pair else muted,10,align=1)
 
 size_file=Path(GLib.get_user_config_dir())/'labubu'/'size'
 
