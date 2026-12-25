@@ -19,7 +19,7 @@ apps.mkdir(exist_ok=True)
 (apps/'labubu.desktop').write_text(f"""[Desktop Entry]
 Type=Application
 Name=Labubu
-Comment=Codex and Claude Code limits
+Comment=Codex, Claude Code and Antigravity limits
 Exec="{dest}/labubu.py"
 Icon={dest}/labubu.png
 Terminal=false

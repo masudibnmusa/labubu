@@ -41,9 +41,9 @@ with patch.object(labubu.time, 'time', return_value=0):
     assert [labubu.countdown(t) for t in (90061, 3720, 59, -5)] == ['1d 1h', '1h 02m', '0m', '0m']
 assert labubu.sample(lambda: (0, 0)) is None
 labubu.hardware[:] = [(6*GiB, 8*GiB), (100*GiB, 500*GiB), None]
-panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 312)
+panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 348)
 labubu.draw(None, labubu.cairo.Context(panel), expanded=True)
-assert any(panel.get_data()[200*4*280+3::4])
+assert any(panel.get_data()[200*4*316+3::4])
 
 # Codex: the newest codex token_count report wins; 300 min is 5h, 10080 min is 7d.
 def report(used, limit_id='codex'):
@@ -59,6 +59,27 @@ with tempfile.TemporaryDirectory() as codex_home:
         assert labubu.codex() == [[10, 1], [40, 2]]
     with patch.dict(os.environ, {'CODEX_HOME': str(Path(codex_home, 'missing'))}):
         assert labubu.codex() == labubu.empty
+
+# Antigravity: skip a stale daemon file, show the model with the least quota left.
+def status(*quotas):
+    return io.BytesIO(json.dumps({'userStatus': {'cascadeModelConfigData': {'clientModelConfigs':
+        [{'label': str(i), 'quotaInfo': q} for i, q in enumerate(quotas)] + [{'label': 'no quota'}]}}}).encode())
+def answer(request, timeout):
+    if ':1/' in request.full_url: raise OSError('closed')
+    assert request.get_header('X-codeium-csrf-token') == 't'
+    return status({'remainingFraction': .8, 'resetTime': '2026-12-25T22:59:15Z'},
+                  {'remainingFraction': .3, 'resetTime': '2026-12-25T20:00:00Z'})
+with tempfile.TemporaryDirectory() as ag_home, patch.object(labubu, 'home', Path(ag_home)):
+    assert labubu.antigravity() == labubu.empty
+    daemon = Path(ag_home, '.gemini/antigravity/daemon')
+    daemon.mkdir(parents=True)
+    for port in (1, 2):
+        (daemon / f'hub_{port}.json').write_text(json.dumps({'httpPort': port, 'csrfToken': 't'}))
+    with patch.object(labubu.local, 'open', side_effect=answer):
+        (used, reset), seven_day = labubu.antigravity()
+        assert math.isclose(used, 70) and reset == 1798228800 and seven_day == [None, None]
+    with patch.object(labubu.local, 'open', side_effect=lambda r, timeout: status({'resetTime': '2026-12-25T20:00:00Z'})):
+        assert labubu.antigravity()[0][0] == 100
 
 # Claude: the status line caches both windows and the panel reads them back.
 with tempfile.TemporaryDirectory() as cache_dir, patch.object(labubu, 'cache', Path(cache_dir, 'claude.json')):

@@ -96,7 +96,7 @@ Open **Labubu** from your applications menu. The installer copies the app to `~/
 
 ## Usage limits
 
-**Click Labubu** to see how much usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for both coding limits and hardware usage.
+**Click Labubu** to see how much Codex, Claude Code and Antigravity usage you have left. **5H** is the five-hour window and **7D** is the seven-day window. For example, the demo above shows **76%** of the five-hour Codex allowance remaining. The demo uses sample values for both coding limits and hardware usage.
 
 Under each percentage, Labubu shows how long until that window resets. Hover over the open panel to see the exact reset times. A limit turns red when less than 15% is left. Coding limits refresh when you open it and every 30 seconds while it stays open. A dash means the latest report is missing or expired.
 
@@ -117,6 +117,12 @@ Labubu reads recent session logs in `$CODEX_HOME/sessions`, which defaults to `~
 Start a new interactive Claude Code session and send a prompt. When Claude reports limits, the status line saves the percentages and reset times to `~/.cache/labubu-claude.json`.
 
 The source installer backs up an existing `~/.claude/settings.json` as `settings.before-labubu.json` before editing it. If you already use a different status line, the installer stops and leaves it unchanged.
+
+### Antigravity
+
+Labubu reads Antigravity's quota while the Antigravity app is open. No setup is needed. Antigravity gives each model its own quota, so Labubu shows the model with the least left and when it resets, under **5H**. Antigravity has no seven-day window, so **7D** shows a dash.
+
+Labubu asks the local Antigravity server on `127.0.0.1` the same question Antigravity's own tools ask, using the port and token Antigravity saves in `~/.gemini/antigravity/daemon`. Nothing leaves your computer. This uses an undocumented interface, so an Antigravity update can stop it working. The row then shows a dash until Labubu is updated.
 
 ## PC usage
 
