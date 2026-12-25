@@ -120,7 +120,9 @@ The source installer backs up an existing `~/.claude/settings.json` as `settings
 
 ### Antigravity
 
-Labubu reads Antigravity's quota while the Antigravity app is open. No setup is needed. Antigravity gives each model its own quota, so Labubu shows the model with the least left and when it resets, under **5H**. Antigravity has no seven-day window, so **7D** shows a dash.
+Labubu reads Antigravity's quota while the Antigravity app is open. No setup is needed. The Antigravity row shows the quota of the model you last selected in Antigravity, with the model's name underneath and the time until it resets under **5H**. If no model is selected yet, it shows the model with the least left. Antigravity has no seven-day window, so **7D** shows a dash.
+
+**Click the Antigravity row** to see every model family's quota: Gemini, Orchestrator and Claude models. Your selected model is highlighted. Click again to go back.
 
 Labubu asks the local Antigravity server on `127.0.0.1` the same question Antigravity's own tools ask, using the port and token Antigravity saves in `~/.gemini/antigravity/daemon`. Nothing leaves your computer. This uses an undocumented interface, so an Antigravity update can stop it working. The row then shows a dash until Labubu is updated.
 

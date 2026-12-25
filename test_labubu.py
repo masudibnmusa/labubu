@@ -44,6 +44,9 @@ labubu.hardware[:] = [(6*GiB, 8*GiB), (100*GiB, 500*GiB), None]
 panel = labubu.cairo.ImageSurface(labubu.cairo.FORMAT_ARGB32, 200, 348)
 labubu.draw(None, labubu.cairo.Context(panel), expanded=True)
 assert any(panel.get_data()[200*4*316+3::4])
+for families in ([], [['Gemini Neon', 20, 9999999999], ['Claude Opus 5.5', 100, 1]]):
+    labubu.models[:], labubu.current_model = families, 'Gemini Neon'
+    labubu.draw(None, labubu.cairo.Context(panel), expanded=True, view='models')
 
 # Codex: the newest codex token_count report wins; 300 min is 5h, 10080 min is 7d.
 def report(used, limit_id='codex'):
@@ -60,26 +63,41 @@ with tempfile.TemporaryDirectory() as codex_home:
     with patch.dict(os.environ, {'CODEX_HOME': str(Path(codex_home, 'missing'))}):
         assert labubu.codex() == labubu.empty
 
-# Antigravity: skip a stale daemon file, show the model with the least quota left.
-def status(*quotas):
-    return io.BytesIO(json.dumps({'userStatus': {'cascadeModelConfigData': {'clientModelConfigs':
-        [{'label': str(i), 'quotaInfo': q} for i, q in enumerate(quotas)] + [{'label': 'no quota'}]}}}).encode())
+# Antigravity: skip a stale daemon file, group variants into families, follow the selected model.
+NEON, OPUS = '2026-12-25T22:59:15Z', '2026-12-25T20:00:00Z'
+def model(model_id, enum, quota):
+    return {'modelId': model_id, 'label': model_id, 'modelOrAlias': {'model': enum}, 'quotaInfo': quota}
+def status(*configs):
+    return io.BytesIO(json.dumps({'userStatus': {'cascadeModelConfigData': {
+        'clientModelConfigs': list(configs) + [{'label': 'no quota'}],
+        'groupedModels': {'gemini-4-neon': {'displayName': 'Gemini Neon'},
+                          'claude-opus-5-5': {'displayName': 'Claude Opus 5.5'}}}}}).encode())
 def answer(request, timeout):
     if ':1/' in request.full_url: raise OSError('closed')
     assert request.get_header('X-codeium-csrf-token') == 't'
-    return status({'remainingFraction': .8, 'resetTime': '2026-12-25T22:59:15Z'},
-                  {'remainingFraction': .3, 'resetTime': '2026-12-25T20:00:00Z'})
+    return status(model('gemini-4-neon-high', 'M1', {'remainingFraction': .8, 'resetTime': NEON}),
+                  model('gemini-4-neon-low', 'M2', {'remainingFraction': .9, 'resetTime': NEON}),
+                  model('claude-opus-5-5-high', 'M3', {'remainingFraction': .3, 'resetTime': OPUS}),
+                  model('gemini-pro-orchestrator', 'M4', {'remainingFraction': 1, 'resetTime': NEON}))
 with tempfile.TemporaryDirectory() as ag_home, patch.object(labubu, 'home', Path(ag_home)):
-    assert labubu.antigravity() == labubu.empty
+    assert labubu.antigravity() == (labubu.empty, [], None)
     daemon = Path(ag_home, '.gemini/antigravity/daemon')
     daemon.mkdir(parents=True)
     for port in (1, 2):
         (daemon / f'hub_{port}.json').write_text(json.dumps({'httpPort': port, 'csrfToken': 't'}))
     with patch.object(labubu.local, 'open', side_effect=answer):
-        (used, reset), seven_day = labubu.antigravity()
-        assert math.isclose(used, 70) and reset == 1798228800 and seven_day == [None, None]
-    with patch.object(labubu.local, 'open', side_effect=lambda r, timeout: status({'resetTime': '2026-12-25T20:00:00Z'})):
-        assert labubu.antigravity()[0][0] == 100
+        # No saved selection: show the family with the least left.
+        row, families, current = labubu.antigravity()
+        assert current is None and math.isclose(row[0][0], 70) and row[0][1] == 1798228800 and row[1] == [None, None]
+        assert [f[0] for f in families] == ['Gemini Neon', 'Claude Opus 5.5', 'gemini-pro-orchestrator']
+        assert math.isclose(families[0][1], 20)  # the tighter of the two Neon variants
+        # The selected model's family wins, whichever variant is selected.
+        Path(ag_home, '.gemini/antigravity/antigravity_state.pbtxt').write_text('x: 1\nlast_selected_agent_model:  M2\n')
+        row, families, current = labubu.antigravity()
+        assert current == 'Gemini Neon' and math.isclose(row[0][0], 20)
+    with patch.object(labubu.local, 'open', side_effect=lambda r, timeout: status(model('a-b', 'M9', {'resetTime': OPUS}))):
+        assert labubu.antigravity()[0][0][0] == 100  # protobuf omits a zero fraction
+assert labubu.on_antigravity(122, 192) and not labubu.on_antigravity(122, 156) and not labubu.on_antigravity(122, 255)
 
 # Claude: the status line caches both windows and the panel reads them back.
 with tempfile.TemporaryDirectory() as cache_dir, patch.object(labubu, 'cache', Path(cache_dir, 'claude.json')):
