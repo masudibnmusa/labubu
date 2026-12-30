@@ -25,12 +25,15 @@ labubu.draw(None, ctx, t=1, pose='idle', angry=1)
 assert bytes(surface.get_data()) != calm
 
 GiB = 2**30
-with patch.object(labubu.Path, 'read_text', return_value='MemTotal: 8388608 kB\nMemAvailable: 2097152 kB'):
+with patch.object(labubu, 'WINDOWS', False), patch.object(labubu.Path, 'read_text', return_value='MemTotal: 8388608 kB\nMemAvailable: 2097152 kB'):
     assert labubu.ram_usage() == (6*GiB, 8*GiB)
-disk = labubu.shutil.disk_usage('/')
+used, total = labubu.ram_usage()
+assert 0 < used < total
+root = os.environ['SystemDrive'] + '\\' if labubu.WINDOWS else '/'
+disk = labubu.shutil.disk_usage(root)
 with patch.object(labubu.shutil, 'disk_usage', return_value=disk) as read_disk:
     assert labubu.disk_usage() == (disk.used, disk.total)
-    read_disk.assert_called_once_with('/')
+    read_disk.assert_called_once_with(root)
 with patch.object(labubu.shutil, 'which', return_value='/usr/bin/nvidia-smi'):
     with patch.object(labubu.subprocess, 'check_output', return_value='1024, 8192\n'):
         assert labubu.vram_usage() == (GiB, 8*GiB)
@@ -47,6 +50,12 @@ assert any(panel.get_data()[200*4*316+3::4])
 for families in ([], [['Gemini Neon', 20, 9999999999], ['Claude Opus 5.5', 100, 1]]):
     labubu.models[:], labubu.current_model = families, 'Gemini Neon'
     labubu.draw(None, labubu.cairo.Context(panel), expanded=True, view='models')
+
+# The status line speaks UTF-8 through real pipes, whatever the Windows code page.
+with tempfile.TemporaryDirectory() as home:
+    line = subprocess.run([sys.executable, 'labubu.py', '--claude'], cwd=Path(__file__).parent, capture_output=True,
+                          env={**os.environ, 'HOME': home, 'USERPROFILE': home}, input='{"cwd": "C:/Себастьян/ラブブ"}'.encode())
+    assert line.returncode == 0 and line.stdout.decode().strip() == 'Labubu  ·  5h — left  ·  7d — left'
 
 # Codex: the newest codex token_count report wins; 300 min is 5h, 10080 min is 7d.
 def report(used, limit_id='codex'):
@@ -116,9 +125,11 @@ with tempfile.TemporaryDirectory() as home:
     settings.write_text('{"model": "x"}')
     def install():
         return subprocess.run([sys.executable, 'install.py', '--claude'], cwd=Path(__file__).parent,
-                              env={**os.environ, 'HOME': home}, capture_output=True, text=True)
+                              env={**os.environ, 'HOME': home, 'USERPROFILE': home, 'APPDATA': home,
+                                   'LOCALAPPDATA': home}, capture_output=True, text=True)
     assert install().returncode == 0
     data = json.loads(settings.read_text())
+    if labubu.WINDOWS: assert Path(home, 'Microsoft/Windows/Start Menu/Programs/Labubu.lnk').exists()
     assert data['model'] == 'x' and data['statusLine']['command'].endswith('labubu.py --claude')
     assert settings.with_name('settings.before-labubu.json').read_text() == '{"model": "x"}'
     settings.write_text('{"model": "y"}')
@@ -131,7 +142,8 @@ with tempfile.TemporaryDirectory() as home:
     real = Path(home, 'dotfiles.json')
     real.write_text('{}')
     settings.unlink()
-    settings.symlink_to(real)
-    assert install().returncode == 0 and settings.is_symlink() and 'statusLine' in json.loads(real.read_text())
+    try: settings.symlink_to(real)
+    except OSError: print('Skipped the symlink check: Windows needs Developer Mode for symlinks')
+    else: assert install().returncode == 0 and settings.is_symlink() and 'statusLine' in json.loads(real.read_text())
 
 print('Labubu checks passed')
