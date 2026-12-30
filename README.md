@@ -9,8 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/labubu_1.1.0-1_all.deb"><img src="docs/download-deb.svg" width="326" alt="Download Labubu for Linux (.deb)"></a><br>
-  <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.1.0">v1.1.0 · Release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/SHA256SUMS">SHA-256 checksum</a>
+  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/labubu_1.1.0-1_all.deb"><img src="docs/download-deb.svg" width="326" alt="Download Labubu for Linux (.deb)"></a>
+  <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.2.0/Labubu-Setup-1.2.0.exe"><img src="docs/download-exe.svg" width="326" alt="Download Labubu for Windows (.exe)"></a><br>
+  Linux: <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.1.0">v1.1.0 release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/SHA256SUMS">SHA-256 checksum</a><br>
+  Windows: <a href="https://github.com/masudibnmusa/labubu/releases/tag/v1.2.0">v1.2.0 release notes</a> · <a href="https://github.com/masudibnmusa/labubu/releases/download/v1.2.0/SHA256SUMS">SHA-256 checksum</a>
 </p>
 
 <p align="center">
@@ -69,9 +71,13 @@ To uninstall, right-click Labubu to close her, then run `sudo apt remove labubu`
 
 For 64-bit Windows 10 (version 1803 or newer) and Windows 11.
 
-1. Download `Labubu-Setup-1.2.0.exe` from the [releases page](https://github.com/masudibnmusa/labubu/releases).
+1. [Download Labubu 1.2.0 for Windows](https://github.com/masudibnmusa/labubu/releases/download/v1.2.0/Labubu-Setup-1.2.0.exe).
 2. Run it. Labubu installs for your user account only, so it needs no administrator password. The installer isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
 3. Open **Labubu** from the Start menu. Click the kitten to see your usage.
+
+To upgrade later, run the newer installer. It closes Labubu if she's running.
+
+To verify the download, run `Get-FileHash Labubu-Setup-1.2.0.exe` in PowerShell from the folder where you saved it, and compare the result with [SHA256SUMS](https://github.com/masudibnmusa/labubu/releases/download/v1.2.0/SHA256SUMS).
 
 To uninstall, right-click Labubu to close her, then remove **Labubu** in **Settings > Apps**. If you enabled the Claude Code status line, remove the Labubu entry from your settings too.
 
