@@ -4,6 +4,7 @@ import random, json, os, re, sys, time, tempfile, math
 from pathlib import Path
 from datetime import datetime
 
+WINDOWS = sys.platform=='win32'
 home = Path.home()
 cache = home/'.cache/labubu-claude.json'
 
@@ -23,7 +24,8 @@ def claude(data):
         cache.parent.mkdir(exist_ok=True)
         with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as f:
             json.dump(pairs,f)
-        os.replace(f.name,cache)
+        try: os.replace(f.name,cache)
+        except PermissionError: os.unlink(f.name)  # Windows: the panel is reading it; the next update will do
     print('Labubu  ·  5h '+remaining(pairs[0])+' left  ·  7d '+remaining(pairs[1])+' left')
 
 empty = [[None,None],[None,None]]
@@ -56,7 +58,7 @@ def antigravity():
     # shortcut: undocumented API, verified with Antigravity 2.43.1; recheck if the row goes blank after an update.
     for path in sorted((home/'.gemini/antigravity/daemon').glob('hub_*.json')):
         try:
-            hub = json.loads(path.read_text())
+            hub = json.loads(path.read_text(encoding='utf-8'))
             request = urllib.request.Request(
                 f"http://127.0.0.1:{int(hub['httpPort'])}/exa.language_server_pb.LanguageServerService/GetUserStatus",
                 data=b'{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}',
@@ -67,7 +69,7 @@ def antigravity():
             configs, groups = data['clientModelConfigs'], data.get('groupedModels',{})
         except (OSError,ValueError,KeyError,TypeError): continue  # a stale file from a closed Antigravity
         try:
-            selected = re.search(r'last_selected_agent_model:\s*(\S+)',(home/'.gemini/antigravity/antigravity_state.pbtxt').read_text())[1]
+            selected = re.search(r'last_selected_agent_model:\s*(\S+)',(home/'.gemini/antigravity/antigravity_state.pbtxt').read_text(encoding='utf-8',errors='replace'))[1]
         except (OSError,TypeError): selected = None
         families, current = {}, None
         for m in configs:
@@ -87,13 +89,19 @@ def antigravity():
     return empty, [], None
 
 if __name__=='__main__' and '--claude' in sys.argv:
-    claude(json.load(sys.stdin))
+    sys.stdout.reconfigure(encoding='utf-8')  # Claude Code uses UTF-8 on Windows too
+    claude(json.load(sys.stdin.buffer))
     sys.exit()
 
-os.environ['GDK_BACKEND']='x11'
-import gi, cairo
-gi.require_version('Gtk','3.0')
-from gi.repository import Gtk,Gdk,GLib
+import cairo
+if WINDOWS:
+    import labubu_win
+    from labubu_win import Gtk,Gdk,GLib,GdkPixbuf
+else:
+    os.environ['GDK_BACKEND']='x11'
+    import gi
+    gi.require_version('Gtk','3.0')
+    from gi.repository import Gtk,Gdk,GLib,GdkPixbuf
 rows = [empty,empty,empty]
 # Antigravity per-model quotas: [[family, used %, reset], ...] and the selected family.
 models, current_model = [], None
@@ -108,6 +116,7 @@ def refresh():
     return True
 
 def ram_usage():
+    if WINDOWS: return labubu_win.ram_usage()
     fields = {}
     for line in Path('/proc/meminfo').read_text().splitlines():
         key, _, value = line.partition(':')
@@ -117,7 +126,7 @@ def ram_usage():
     return total - fields['MemAvailable'], total
 
 def disk_usage():
-    disk = shutil.disk_usage('/')
+    disk = shutil.disk_usage(os.getenv('SystemDrive','C:')+'\\' if WINDOWS else '/')
     return disk.used, disk.total
 
 def vram_usage():
@@ -125,9 +134,11 @@ def vram_usage():
         output = subprocess.check_output([
             'nvidia-smi', '--query-gpu=memory.used,memory.total',
             '--format=csv,noheader,nounits'], text=True, timeout=1.5,
-            stderr=subprocess.DEVNULL)
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))  # no console flash on Windows
         used, total = map(int, output.splitlines()[0].split(','))
         return used * 2**20, total * 2**20
+    if WINDOWS: return labubu_win.vram_usage()
     cards = Path('/sys/class/drm').glob('card*/device/mem_info_vram_total')
     totals = [(int(p.read_text()), p) for p in cards]
     total, path = max(totals)
@@ -156,7 +167,6 @@ def capacity(pair):
 
 hardware = [None]*3
 
-from gi.repository import GdkPixbuf
 def sprites(name,rows,cutoff):
     sheet=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(Path(__file__).with_name(name)),720,180*rows,False)
     pixels=bytearray(sheet.get_pixels())
@@ -336,7 +346,9 @@ def draw(widget,c,t=None,expanded=False,pose="idle",distance=0,transition=None,s
             c.arc(a,b,r,(i-1)*math.pi/2,i*math.pi/2)
         ink(color); c.fill()
     def label(x,y,s,color,size,bold=True,align=.5):
-        ink(color); c.select_font_face('DejaVu Sans',0,int(bold)); c.set_font_size(size)
+        ink(color)
+        if WINDOWS: labubu_win.set_font(c,size,bold)
+        else: c.select_font_face('DejaVu Sans',0,int(bold)); c.set_font_size(size)
         c.move_to(x-c.text_extents(s).x_advance*align,y); c.show_text(s)
     def meter(x,y,length,fraction,color):
         box(x,y,length,4,2,'3a3450')
@@ -436,7 +448,7 @@ def start():
     def fit(value,area):
         return max(5,min(value,25,area.width//20,area.height*10//348))
     try: size=fit(int(size_file.read_text()),area)
-    except (OSError,ValueError): size=10
+    except (OSError,ValueError): size=fit(labubu_win.default_size,area) if WINDOWS else 10
     zoom=size/10
     width,height=20*size,round(208*zoom)
     w.set_default_size(width,height)

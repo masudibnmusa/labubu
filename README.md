@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>An open-source Linux desktop kitten who tracks coding limits and PC usage.</strong>
+  <strong>An open-source Linux and Windows desktop kitten who tracks coding limits and PC usage.</strong>
 </p>
 
 <p align="center">
@@ -35,9 +35,9 @@ Drag Labubu to a spot on your desktop and she’ll walk back and forth at that h
 
 ## Quick start
 
-### Install the .deb package
+### Install the .deb package on Linux
 
-For Debian, Ubuntu, Zorin OS and compatible Linux desktops. On Fedora, Arch, openSUSE and other distros, [run from source](#run-from-source). Labubu needs X11 or a Wayland session with XWayland enabled.
+For Debian, Ubuntu, Zorin OS and compatible Linux desktops. On Fedora, Arch, openSUSE and other distros, [run from source](#run-from-source-on-linux). Labubu needs X11 or a Wayland session with XWayland enabled.
 
 1. [Download Labubu 1.1.0 for Linux](https://github.com/masudibnmusa/labubu/releases/download/v1.1.0/labubu_1.1.0-1_all.deb).
 2. Open a terminal in the folder where you saved the file and run the command below. APT will install the required dependencies.
@@ -65,7 +65,30 @@ To uninstall, right-click Labubu to close her, then run `sudo apt remove labubu`
 
 </details>
 
-### Run from source
+### Install on Windows
+
+For 64-bit Windows 10 (version 1803 or newer) and Windows 11.
+
+1. Download `Labubu-Setup-1.2.0.exe` from the [releases page](https://github.com/masudibnmusa/labubu/releases).
+2. Run it. Labubu installs for your user account only, so it needs no administrator password. The installer isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
+3. Open **Labubu** from the Start menu. Click the kitten to see your usage.
+
+To uninstall, right-click Labubu to close her, then remove **Labubu** in **Settings > Apps**. If you enabled the Claude Code status line, remove the Labubu entry from your settings too.
+
+### Run from source on Windows
+
+Install [Git](https://git-scm.com/download/win) and 64-bit [Python 3.13 or newer](https://www.python.org/downloads/windows/), then run:
+
+```powershell
+git clone https://github.com/masudibnmusa/labubu.git
+cd labubu
+py -m pip install pycairo
+py labubu.py
+```
+
+To add Labubu to the Start menu, right-click her to close the preview, then run `py install.py`. It copies the app to `%LOCALAPPDATA%\Labubu\app`.
+
+### Run from source on Linux
 
 If you prefer to edit the code, or you use a distro without `.deb` support, install the desktop dependencies for your distro.
 
@@ -116,6 +139,17 @@ Labubu reads recent session logs in `$CODEX_HOME/sessions`, which defaults to `~
 /usr/bin/python3 install.py --claude
 ```
 
+On Windows, run `py install.py --claude` instead.
+
+**Used the Windows installer?** Add this to `%USERPROFILE%\.claude\settings.json`, with your Windows user name in the path:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "C:/Users/YOU/AppData/Local/Programs/Labubu/labubu-claude.exe --claude"
+}
+```
+
 Start a new interactive Claude Code session and send a prompt. When Claude reports limits, the status line saves the percentages and reset times to `~/.cache/labubu-claude.json`.
 
 The source installer backs up an existing `~/.claude/settings.json` as `settings.before-labubu.json` before editing it. If you already use a different status line, the installer stops and leaves it unchanged.
@@ -134,11 +168,11 @@ Click Labubu to see **RAM, disk and VRAM** below your coding limits. The bars sh
 
 | Meter | What Labubu measures |
 | --- | --- |
-| RAM | Total system memory minus the memory Linux reports as available |
-| Disk | Used space on the filesystem mounted at `/` |
+| RAM | Total system memory minus the memory the system reports as available |
+| Disk | Used space on the filesystem mounted at `/`, or on the Windows system drive |
 | VRAM | Memory used on the first GPU reported by `nvidia-smi` |
 
-A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks RAM every **two seconds**, even when the panel is closed, so she knows when to get angry. She checks disk and VRAM every two seconds only while the panel is open. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver. A dash means the reading is unavailable.
+A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns, shakes and stays put until memory use falls below 88%. She gets redder and shakes harder as RAM climbs toward 95%. Labubu checks RAM every **two seconds**, even when the panel is closed, so she knows when to get angry. She checks disk and VRAM every two seconds only while the panel is open. If `nvidia-smi` is absent, Labubu reads the largest VRAM pool exposed by the Linux DRM driver, or the dedicated memory of the largest GPU on Windows. A dash means the reading is unavailable.
 
 ## Controls
 
@@ -151,17 +185,32 @@ A bar turns red at 90% use. When RAM reaches 90%, Labubu gets angry: she frowns,
 | Scroll over Labubu | Resize from 50% to 250% in 10% steps, subject to screen size |
 | Right-click | Close Labubu |
 
-Labubu remembers her size in `~/.config/labubu/size` or under your XDG config directory.
+Labubu remembers her size in `~/.config/labubu/size` or under your XDG config directory. On Windows, the file is `%LOCALAPPDATA%\labubu\size`, and she starts out scaled to match your display.
 
 ## Development
 
-[labubu.py](labubu.py) contains the desktop app, walking animation and usage readers. [install.py](install.py) creates the launcher and optional Claude integration.
+[labubu.py](labubu.py) contains the desktop app, walking animation and usage readers. [labubu_win.py](labubu_win.py) stands in for GTK on Windows. [install.py](install.py) creates the launcher and optional Claude integration.
 
 Run the checks for rendering, paw placement and usage calculations without opening a desktop window.
 
 ```sh
 /usr/bin/python3 test_labubu.py
 ```
+
+On Windows, run `py test_labubu.py`.
+
+<details>
+<summary><strong>Build the Windows installer</strong></summary>
+
+On Windows, install [Inno Setup](https://jrsoftware.org/isinfo.php), then run these from the project folder. The installer appears in `dist`. Set its version in [labubu.iss](packaging/windows/labubu.iss).
+
+```powershell
+py -m pip install pycairo pyinstaller
+py -m PyInstaller --noconfirm packaging/windows/labubu.spec
+iscc packaging\windows\labubu.iss
+```
+
+</details>
 
 <details>
 <summary><strong>Rebuild the animation artwork</strong></summary>
@@ -170,7 +219,7 @@ The ready-to-use animation sheet is included. Rebuild it only after changing the
 
 | File | Purpose |
 | --- | --- |
-| `labubu.png` | Launcher icon |
+| `labubu.png`, `labubu.ico` | Launcher icons for Linux and Windows |
 | `walk.png`, `motion.png` | Runtime artwork |
 | `kitten.png`, `turn.png`, `settle.png` | Additional poses for the animation builder |
 
